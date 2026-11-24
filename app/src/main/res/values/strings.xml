@@ -1,0 +1,108 @@
+<resources>
+    <string name="app_name">Birr Tracker</string>
+    <string name="phase_one_badge">PHASE 1 · ENCRYPTED FOUNDATION</string>
+    <string name="phase_two_badge">PHASE 2 · SMS PARSERS, CLOUD SYNC &amp; GEMINI AI</string>
+    <string name="phase_one_headline">Offline Vault Ready</string>
+    <string name="phase_one_subtitle">Zero network access · SQLCipher AES-256 · BigDecimal ledger</string>
+    <string name="vault_status_title">Database &amp; Keystore Status</string>
+    <string name="seeded_categories_title">Seeded Categories</string>
+    <string name="seeded_rules_title">Default Categorization Rules</string>
+    <string name="sender_config_title">Configured SMS Senders</string>
+    <string name="privacy_pledge_title">Privacy &amp; Security Guarantees</string>
+    <string name="privacy_pledge_body">Raw SMS message bodies stay encrypted inside your Keystore-backed SQLCipher database and are never logged or uploaded. Receipt URLs are stored as text only and never fetched. Cloud Firestore syncs only structured ledger summaries under your Google UID, and Gemini AI receives only sanitized metadata when you ask.</string>
+    <string name="action_verify_vault">Re-Verify Encrypted Vault</string>
+
+    <!-- Auth Screen -->
+    <string name="auth_badge">ENCRYPTED VAULT &amp; CLOUD BACKUP</string>
+    <string name="auth_subtitle">Sign in with Google to protect your synced Birr ledger summaries and unlock Gemini AI spending insights.</string>
+    <string name="auth_feature_vault">Keystore-backed SQLCipher local database stays on your device</string>
+    <string name="auth_feature_sms">Local Telebirr, BOA &amp; CBE SMS parsing with BigDecimal precision</string>
+    <string name="action_google_sign_in">Continue with Google</string>
+    <string name="action_sign_out">Sign Out</string>
+
+    <!-- Navigation & Tabs (Phase 3 & Phase 5) -->
+    <string name="nav_ledger">Ledger</string>
+    <string name="nav_insights">Insights</string>
+    <string name="nav_accounts">Accounts</string>
+    <string name="nav_scanner">SMS</string>
+    <string name="nav_rules_cloud">Settings</string>
+    <string name="nav_senders">Detect Senders</string>
+    <string name="nav_review_ai">Review, Sync &amp; AI</string>
+
+    <!-- Phase 3 Ledger & Accounts -->
+    <string name="action_add_entry">Add Entry</string>
+    <string name="action_verify_balances">Verify Balance Chains</string>
+    <string name="action_rerun_rules">Re-run Rules on Uncategorized</string>
+    <string name="action_add_rule">New Rule</string>
+    <string name="action_add_category">New Category</string>
+
+    <!-- Permissions & Scanning -->
+    <string name="sms_permission_title">SMS Permission Rationale</string>
+    <string name="sms_permission_rationale">Birr Tracker reads bank &amp; Telebirr SMS alerts locally to extract ETB amounts, fees, and balances. We do not collect contacts or upload raw SMS text.</string>
+    <string name="action_grant_sms_permissions">Grant SMS Permissions</string>
+    <string name="action_scan_inbox">Scan SMS Inbox</string>
+    <string name="fixture_tester_title">Interactive SMS Parser Lab</string>
+    <string name="fixture_tester_subtitle">Test the parser pipeline using real Ethiopian Telebirr, BOA &amp; CBE fixtures or paste any bank SMS below.</string>
+    <string name="action_parse_sample">Parse &amp; Import SMS</string>
+
+    <!-- Detect Senders & Identity -->
+    <string name="detect_senders_title">Detect Real Bank &amp; Telebirr Senders</string>
+    <string name="action_scan_senders">Scan Recent Senders</string>
+    <string name="identity_settings_title">My Phone Numbers &amp; Name Aliases</string>
+
+    <!-- Sync & Gemini AI -->
+    <string name="cloud_sync_title">Firestore Cloud Backup</string>
+    <string name="action_sync_cloud">Sync Ledger Summaries</string>
+    <string name="gemini_insights_title">Gemini Spending Insights</string>
+    <string name="action_ask_gemini">Ask Gemini</string>
+
+    <!-- Phase 4 Voice Entry -->
+    <string name="action_voice_entry">Voice Entry</string>
+    <string name="voice_sheet_title">Voice Expense &amp; Income</string>
+    <string name="voice_sheet_subtitle">Speak in English or Amharic (አማርኛ) — Gemini extracts amount, account &amp; category for your confirmation.</string>
+    <string name="voice_mic_permission_rationale">Microphone access lets you record short English or Amharic expense notes. Audio is discarded immediately after Gemini parses it.</string>
+    <string name="action_start_recording">Hold or Tap to Speak</string>
+    <string name="action_stop_recording">Stop &amp; Parse Audio</string>
+    <string name="action_parse_transcript">Parse Text with Gemini</string>
+    <string name="action_confirm_voice_entry">Confirm &amp; Save Entry</string>
+
+    <!-- Phase 5 Monthly Budgets, Insights & Alerts -->
+    <string name="insights_title">Monthly Insights &amp; Budgets</string>
+    <string name="action_set_budget">Set Budget</string>
+    <string name="budget_channel_name">Budget Threshold Alerts</string>
+    <string name="budget_channel_description" formatted="false">Notifies when a monthly category reaches 80% or 100% of its ETB limit.</string>
+    <string name="budget_notif_permission_rationale">Enable notifications to receive 80% warning and 100% limit alerts when SMS or voice expenses cross your monthly budgets.</string>
+
+    <!-- Phase 6 Reports & Export -->
+    <string name="reports_title">Financial Reports &amp; Export</string>
+    <string name="action_save_csv">Save CSV</string>
+    <string name="action_share_csv">Share CSV</string>
+    <string name="action_save_pdf">Save PDF</string>
+    <string name="action_share_pdf">Share PDF</string>
+    <string name="reports_privacy_note">Exports are generated locally on your device using BigDecimal precision and saved or shared only where you choose.</string>
+
+    <!-- Phase 7 App Lock & Hardening -->
+    <string name="app_lock_title">Birr Tracker Vault Locked</string>
+    <string name="app_lock_subtitle">Enter your App PIN or verify your biometric credential to access your ledger.</string>
+    <string name="action_unlock_biometric">Use Biometrics</string>
+    <string name="action_lock_now">Lock Vault</string>
+    <string name="security_settings_title">App Lock &amp; Hardening</string>
+    <string name="flag_secure_title">FLAG_SECURE Screen Shield</string>
+    <string name="flag_secure_subtitle">Blocks screenshots, screen recording, and sensitive previews in the Android app switcher.</string>
+
+    <!-- Habte-Inspired Privacy Masking, Theme & Language -->
+    <string name="action_mask_balances">Hide balances</string>
+    <string name="action_unmask_balances">Show balances</string>
+    <string name="appearance_language_title">Appearance, Privacy &amp; Language</string>
+    <string name="balance_masking_title">Balance Masking (Public Mode)</string>
+    <string name="balance_masking_subtitle">Hides ETB balances and amounts across cards and lists until tapped.</string>
+    <string name="theme_mode_label">App Theme</string>
+    <string name="language_mode_label">Language / ቋንቋ</string>
+
+    <!-- Transaction Alerts, Auto-Scan & Summaries -->
+    <string name="tx_channel_name">Transaction Alerts</string>
+    <string name="tx_channel_description">Notifies whenever a new bank or Telebirr SMS transaction is detected.</string>
+    <string name="summary_channel_name">Daily, Weekly &amp; Monthly Summaries</string>
+    <string name="summary_channel_description">Periodic Ethiopian Birr income, expense, and top-category financial summaries.</string>
+    <string name="alerts_summaries_title">Auto-Scan &amp; Summary Notifications</string>
+</resources>

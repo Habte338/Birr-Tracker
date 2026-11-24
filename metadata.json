@@ -1,0 +1,6 @@
+{
+  "name": "Birr Tracker",
+  "description": "Offline-first personal finance tracker for Telebirr, BOA, and CBE SMS alerts with SQLCipher encryption.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

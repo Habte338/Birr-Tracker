@@ -1,0 +1,65 @@
+package com.example.data.repository
+
+import com.example.data.local.db.dao.BudgetDao
+import com.example.data.local.db.entity.BudgetEntity
+import com.example.domain.model.Budget
+import com.example.domain.model.Money
+import com.example.domain.repository.BudgetRepository
+import java.math.BigDecimal
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+@Singleton
+class BudgetRepositoryImpl @Inject constructor(
+  private val budgetDao: BudgetDao,
+) : BudgetRepository {
+
+  override fun observeBudgetsForMonth(yearMonth: String): Flow<List<Budget>> =
+    budgetDao.observeByMonth(yearMonth).map { list -> list.map { it.toDomain() } }
+
+  override suspend fun getBudgetsForMonth(yearMonth: String): List<Budget> =
+    budgetDao.getByMonth(yearMonth).map { it.toDomain() }
+
+  override suspend fun upsertBudgetLimit(
+    categoryId: Long,
+    yearMonth: String,
+    monthlyLimit: BigDecimal,
+  ): Long {
+    require(monthlyLimit > BigDecimal.ZERO) { "Monthly budget limit must be positive." }
+    val normalizedLimit = Money.normalizeScale(monthlyLimit)
+    val existing = budgetDao.findByCategoryAndMonth(categoryId, yearMonth)
+    val entity =
+      if (existing != null) {
+        // Reset alert flags when limit increases so raised budgets can re-trigger accurately;
+        // evaluator immediately re-checks current spend afterwards.
+        val limitIncreased = normalizedLimit > existing.monthlyLimit
+        existing.copy(
+          monthlyLimit = normalizedLimit,
+          alert80Triggered = if (limitIncreased) false else existing.alert80Triggered,
+          alert100Triggered = if (limitIncreased) false else existing.alert100Triggered,
+        )
+      } else {
+        BudgetEntity(
+          categoryId = categoryId,
+          yearMonth = yearMonth,
+          monthlyLimit = normalizedLimit,
+        )
+      }
+    val rowId = budgetDao.upsert(entity)
+    return if (existing != null && existing.id > 0L) existing.id else rowId
+  }
+
+  override suspend fun updateAlertFlags(
+    budgetId: Long,
+    alert80Triggered: Boolean,
+    alert100Triggered: Boolean,
+  ) {
+    budgetDao.updateAlertFlags(budgetId, alert80Triggered, alert100Triggered)
+  }
+
+  override suspend fun deleteBudget(budgetId: Long) {
+    budgetDao.deleteById(budgetId)
+  }
+}

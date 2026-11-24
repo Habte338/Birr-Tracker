@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "CloudAccount": {
+      "title": "CloudAccount",
+      "description": "Synced bank or Telebirr account summary for a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "accountKey": {
+          "type": "string",
+          "description": "Unique account identifier such as TELEBIRR:DEFAULT or CBE:1********5761."
+        },
+        "senderType": {
+          "type": "string",
+          "enum": ["TELEBIRR", "BOA", "CBE", "CUSTOM"]
+        },
+        "maskedNumber": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "currentBalance": {
+          "type": "string",
+          "description": "Exact BigDecimal decimal string."
+        },
+        "currency": {
+          "type": "string"
+        },
+        "balanceDiscrepancy": {
+          "type": "boolean"
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Submitted via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Submitted via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "accountKey",
+        "senderType",
+        "displayName",
+        "currency",
+        "balanceDiscrepancy",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudTransaction": {
+      "title": "CloudTransaction",
+      "description": "Parsed transaction summary synced for cross-device backup without raw SMS text.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "accountKey": {
+          "type": "string"
+        },
+        "categoryName": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "string"
+        },
+        "fee": {
+          "type": "string"
+        },
+        "vatOnFee": {
+          "type": "string"
+        },
+        "otherCharges": {
+          "type": "string"
+        },
+        "totalDebited": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["INCOME", "EXPENSE", "TRANSFER_OUT", "TRANSFER_IN", "OWN_ACCOUNT_TRANSFER"]
+        },
+        "subtype": {
+          "type": "string",
+          "enum": ["P2P_TRANSFER", "PACKAGE_PURCHASE", "BILL_PAYMENT", "MERCHANT", "OTHER"]
+        },
+        "source": {
+          "type": "string",
+          "enum": ["SMS", "VOICE", "MANUAL"]
+        },
+        "balanceAfter": {
+          "type": "string"
+        },
+        "counterpartyName": {
+          "type": "string"
+        },
+        "referenceId": {
+          "type": "string"
+        },
+        "dedupeHash": {
+          "type": "string"
+        },
+        "occurredAtMillis": {
+          "type": "integer"
+        },
+        "rawSender": {
+          "type": "string"
+        },
+        "parseConfidence": {
+          "type": "string",
+          "enum": ["HIGH", "MEDIUM", "LOW"]
+        },
+        "needsReview": {
+          "type": "boolean"
+        },
+        "excludedFromTotals": {
+          "type": "boolean"
+        },
+        "forSomeoneElse": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "accountKey",
+        "amount",
+        "fee",
+        "vatOnFee",
+        "otherCharges",
+        "totalDebited",
+        "currency",
+        "type",
+        "subtype",
+        "source",
+        "dedupeHash",
+        "occurredAtMillis",
+        "rawSender",
+        "parseConfidence",
+        "needsReview",
+        "excludedFromTotals",
+        "forSomeoneElse",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": {
+        "$ref": "#/entities/CloudAccount"
+      },
+      "description": "User-scoped account summaries."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": {
+        "$ref": "#/entities/CloudTransaction"
+      },
+      "description": "User-scoped parsed transaction backups."
+    }
+  }
+}

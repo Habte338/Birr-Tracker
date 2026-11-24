@@ -1,0 +1,49 @@
+package com.example
+
+import android.app.Application
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import com.example.core.logging.SecureLogger
+import com.example.data.local.preferences.UserPreferencesRepository
+import com.example.data.notifications.SummaryScheduler
+import com.example.domain.repository.CategoryRepository
+import dagger.hilt.android.HiltAndroidApp
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+@HiltAndroidApp
+class BirrTrackerApp : Application(), Configuration.Provider {
+
+  @Inject lateinit var workerFactory: HiltWorkerFactory
+
+  @Inject lateinit var categoryRepository: CategoryRepository
+
+  @Inject lateinit var preferencesRepository: UserPreferencesRepository
+
+  @Inject lateinit var summaryScheduler: SummaryScheduler
+
+  private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+  override val workManagerConfiguration: Configuration
+    get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+
+  override fun onCreate() {
+    super.onCreate()
+    applicationScope.launch {
+      runCatching {
+          categoryRepository.seedDefaultsIfEmpty()
+          val notifPrefs = preferencesRepository.notificationSettings.first()
+          summaryScheduler.syncSchedules(
+            dailyEnabled = notifPrefs.dailySummaryEnabled,
+            weeklyEnabled = notifPrefs.weeklySummaryEnabled,
+            monthlyEnabled = notifPrefs.monthlySummaryEnabled,
+          )
+        }
+        .onFailure { SecureLogger.e("AppInit", "Failed seeding defaults or schedules", it) }
+    }
+  }
+}

@@ -1,0 +1,143 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-:.]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidDecimalText(val) {
+      return val is string && val.size() >= 1 && val.size() <= 30;
+    }
+
+    function isValidCloudAccount(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.accountKey is string && data.accountKey.size() >= 1 && data.accountKey.size() <= 80 &&
+             data.senderType in ['TELEBIRR', 'BOA', 'CBE', 'CUSTOM'] &&
+             (!('maskedNumber' in data) || (data.maskedNumber is string && data.maskedNumber.size() <= 40)) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('currentBalance' in data) || isValidDecimalText(data.currentBalance)) &&
+             data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8 &&
+             data.balanceDiscrepancy is bool &&
+             data.archived is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCloudTransaction(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.accountKey is string && data.accountKey.size() >= 1 && data.accountKey.size() <= 80 &&
+             (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 60)) &&
+             isValidDecimalText(data.amount) &&
+             isValidDecimalText(data.fee) &&
+             isValidDecimalText(data.vatOnFee) &&
+             isValidDecimalText(data.otherCharges) &&
+             isValidDecimalText(data.totalDebited) &&
+             data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8 &&
+             data.type in ['INCOME', 'EXPENSE', 'TRANSFER_OUT', 'TRANSFER_IN', 'OWN_ACCOUNT_TRANSFER'] &&
+             data.subtype in ['P2P_TRANSFER', 'PACKAGE_PURCHASE', 'BILL_PAYMENT', 'MERCHANT', 'OTHER'] &&
+             data.source in ['SMS', 'VOICE', 'MANUAL'] &&
+             (!('balanceAfter' in data) || isValidDecimalText(data.balanceAfter)) &&
+             (!('counterpartyName' in data) || (data.counterpartyName is string && data.counterpartyName.size() <= 120)) &&
+             (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 80)) &&
+             data.dedupeHash is string && data.dedupeHash.size() >= 1 && data.dedupeHash.size() <= 128 &&
+             data.occurredAtMillis is int && data.occurredAtMillis >= 0 &&
+             data.rawSender is string && data.rawSender.size() >= 1 && data.rawSender.size() <= 60 &&
+             data.parseConfidence in ['HIGH', 'MEDIUM', 'LOW'] &&
+             data.needsReview is bool &&
+             data.excludedFromTotals is bool &&
+             data.forSomeoneElse is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId}/accounts/{accountId} {
+      allow get: if isOwner(userId) && isValidId(accountId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(accountId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'accountKey', 'senderType', 'displayName',
+                         'currency', 'balanceDiscrepancy', 'archived', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'accountKey', 'senderType', 'maskedNumber', 'displayName',
+                         'currentBalance', 'currency', 'balanceDiscrepancy', 'archived',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCloudAccount(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(accountId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().accountKey == existing().accountKey &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCloudAccount(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'currentBalance', 'balanceDiscrepancy', 'archived', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(accountId);
+    }
+
+    match /users/{userId}/transactions/{transactionId} {
+      allow get: if isOwner(userId) && isValidId(transactionId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(transactionId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'accountKey', 'amount', 'fee', 'vatOnFee', 'otherCharges',
+                         'totalDebited', 'currency', 'type', 'subtype', 'source', 'dedupeHash',
+                         'occurredAtMillis', 'rawSender', 'parseConfidence', 'needsReview',
+                         'excludedFromTotals', 'forSomeoneElse', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'accountKey', 'categoryName', 'amount', 'fee', 'vatOnFee',
+                         'otherCharges', 'totalDebited', 'currency', 'type', 'subtype', 'source',
+                         'balanceAfter', 'counterpartyName', 'referenceId', 'dedupeHash',
+                         'occurredAtMillis', 'rawSender', 'parseConfidence', 'needsReview',
+                         'excludedFromTotals', 'forSomeoneElse', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCloudTransaction(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(transactionId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().dedupeHash == existing().dedupeHash &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCloudTransaction(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'categoryName', 'type', 'needsReview', 'excludedFromTotals', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(transactionId);
+    }
+  }
+}

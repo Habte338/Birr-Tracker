@@ -1,0 +1,101 @@
+<resources>
+    <string name="app_name">Birr Tracker</string>
+    <string name="vault_status_title">የዳታቤዝ እና Keystore ሁኔታ</string>
+    <string name="seeded_categories_title">ነባሪ ምድቦች</string>
+    <string name="seeded_rules_title">ነባሪ የምደባ ደንቦች</string>
+    <string name="sender_config_title">የተዋቀሩ የኤስኤምኤስ ላኪዎች</string>
+    <string name="privacy_pledge_title">የግላዊነት እና ደህንነት ዋስትና</string>
+    <string name="action_verify_vault">የተመሰጠረ ካዝና እንደገና አረጋግጥ</string>
+
+    <!-- Auth Screen -->
+    <string name="auth_badge">የተመሰጠረ ካዝና እና የክላውድ ምትኬ</string>
+    <string name="auth_subtitle">የብር መዝገብዎን ለመጠበቅ እና የGemini AI ትንታኔዎችን ለመክፈት በGoogle ይግቡ።</string>
+    <string name="auth_feature_vault">በKeystore የተጠበቀ SQLCipher ዳታቤዝ በስልክዎ ላይ ይቆያል</string>
+    <string name="auth_feature_sms">የTelebirr፣ BOA እና CBE ኤስኤምኤስን በትክክለኛ BigDecimal ይተነትናል</string>
+    <string name="action_google_sign_in">በGoogle ይቀጥሉ</string>
+    <string name="action_sign_out">ውጣ</string>
+
+    <!-- Navigation & Tabs -->
+    <string name="nav_ledger">መዝገብ</string>
+    <string name="nav_insights">ትንታኔ</string>
+    <string name="nav_accounts">ሂሳቦች</string>
+    <string name="nav_scanner">ኤስኤምኤስ</string>
+    <string name="nav_rules_cloud">ቅንብሮች</string>
+    <string name="nav_senders">ላኪዎችን ፈልግ</string>
+    <string name="nav_review_ai">ግምገማ እና AI</string>
+
+    <!-- Ledger & Accounts -->
+    <string name="action_add_entry">ግብይት ጨምር</string>
+    <string name="action_verify_balances">ቀሪ ሂሳቦችን አረጋግጥ</string>
+    <string name="action_rerun_rules">ደንቦችን እንደገና አስኬድ</string>
+    <string name="action_add_rule">አዲስ ደንብ</string>
+    <string name="action_add_category">አዲስ ምድብ</string>
+
+    <!-- Permissions & Scanning -->
+    <string name="sms_permission_title">የኤስኤምኤስ ፈቃድ</string>
+    <string name="sms_permission_rationale">Birr Tracker የባንክ እና Telebirr ኤስኤምኤስ መልዕክቶችን በስልክዎ ላይ በማንበብ መጠን፣ ክፍያ እና ቀሪ ሂሳብ ያወጣል።</string>
+    <string name="action_grant_sms_permissions">የኤስኤምኤስ ፈቃድ ስጥ</string>
+    <string name="action_scan_inbox">ኤስኤምኤስ ሳጥን ቃኝ</string>
+    <string name="fixture_tester_title">የኤስኤምኤስ መለኪያ ላብ</string>
+    <string name="action_parse_sample">ኤስኤምኤስ ተንትን እና አስገባ</string>
+
+    <!-- Detect Senders & Identity -->
+    <string name="detect_senders_title">የባንክ እና Telebirr ላኪዎችን ፈልግ</string>
+    <string name="action_scan_senders">የቅርብ ላኪዎችን ቃኝ</string>
+    <string name="identity_settings_title">የእኔ ስልክ ቁጥሮች እና ስሞች</string>
+
+    <!-- Sync & Gemini AI -->
+    <string name="cloud_sync_title">የFirestore ክላውድ ምትኬ</string>
+    <string name="action_sync_cloud">መዝገብ ወደ ክላውድ አስቀምጥ</string>
+    <string name="gemini_insights_title">የGemini ወጪ ትንታኔ</string>
+    <string name="action_ask_gemini">Gemini ን ጠይቅ</string>
+
+    <!-- Voice Entry -->
+    <string name="action_voice_entry">በድምፅ አስገባ</string>
+    <string name="voice_sheet_title">የድምፅ ወጪ እና ገቢ</string>
+    <string name="voice_sheet_subtitle">በአማርኛ ወይም በእንግሊዝኛ ይናገሩ — Gemini መጠን፣ ሂሳብ እና ምድብ ያወጣል።</string>
+    <string name="action_start_recording">ለመናገር ይንኩ</string>
+    <string name="action_stop_recording">አቁም እና ተንትን</string>
+    <string name="action_parse_transcript">ጽሑፉን በGemini ተንትን</string>
+    <string name="action_confirm_voice_entry">አረጋግጥ እና አስቀምጥ</string>
+
+    <!-- Budgets & Insights -->
+    <string name="insights_title">ወርሃዊ ትንታኔ እና በጀቶች</string>
+    <string name="action_set_budget">በጀት አዘጋጅ</string>
+    <string name="budget_channel_name">የበጀት ማንቂያዎች</string>
+    <string name="budget_channel_description" formatted="false">ወርሃዊ ወጪ 80% ወይም 100% ሲደርስ ያሳውቃል።</string>
+    <string name="budget_notif_permission_rationale" formatted="false">ወርሃዊ በጀት 80% እና 100% ሲደርስ ማንቂያ ለመቀበል ማሳወቂያዎችን ይፍቀዱ።</string>
+
+    <!-- Reports & Export -->
+    <string name="reports_title">የፋይናንስ ሪፖርቶች እና ማውጣት</string>
+    <string name="action_save_csv">CSV አስቀምጥ</string>
+    <string name="action_share_csv">CSV አጋራ</string>
+    <string name="action_save_pdf">PDF አስቀምጥ</string>
+    <string name="action_share_pdf">PDF አጋራ</string>
+    <string name="reports_privacy_note">ሪፖርቶች በስልክዎ ላይ በBigDecimal ትክክለኛነት ተዘጋጅተው በመረጡት ቦታ ብቻ ይቀመጣሉ።</string>
+
+    <!-- App Lock & Hardening -->
+    <string name="app_lock_title">Birr Tracker ካዝና ተቆልፏል</string>
+    <string name="app_lock_subtitle">መዝገብዎን ለመክፈት PIN ያስገቡ ወይም የጣት አሻራ ይጠቀሙ።</string>
+    <string name="action_unlock_biometric">በጣት አሻራ ክፈት</string>
+    <string name="action_lock_now">ካዝና ቆልፍ</string>
+    <string name="security_settings_title">የመተግበሪያ ቁልፍ እና ጥበቃ</string>
+    <string name="flag_secure_title">FLAG_SECURE የስክሪን ጥበቃ</string>
+    <string name="flag_secure_subtitle">ስክሪንሾትን፣ የስክሪን ቀረጻን እና በቅርብ መተግበሪያዎች ዝርዝር ላይ ሚስጥራዊ እይታን ይከላከላል።</string>
+
+    <!-- Privacy Masking, Theme & Language -->
+    <string name="action_mask_balances">ቀሪ ሂሳብ ደብቅ</string>
+    <string name="action_unmask_balances">ቀሪ ሂሳብ አሳይ</string>
+    <string name="appearance_language_title">ገጽታ፣ ግላዊነት እና ቋንቋ</string>
+    <string name="balance_masking_title">ቀሪ ሂሳብ መደበቅ (የህዝብ ሁኔታ)</string>
+    <string name="balance_masking_subtitle">እስኪነኩት ድረስ የብር መጠኖችን በካርዶች እና ዝርዝሮች ላይ ይደብቃል።</string>
+    <string name="theme_mode_label">የመተግበሪያ ገጽታ</string>
+    <string name="language_mode_label">ቋንቋ / Language</string>
+
+    <!-- Transaction Alerts, Auto-Scan & Summaries -->
+    <string name="tx_channel_name">የግብይት ማሳወቂያዎች</string>
+    <string name="tx_channel_description">አዲስ የባንክ ወይም የTelebirr የኤስኤምኤስ ግብይት ሲገኝ ያሳውቃል።</string>
+    <string name="summary_channel_name">ዕለታዊ፣ ሳምንታዊ እና ወርሃዊ ማጠቃለያዎች</string>
+    <string name="summary_channel_description">የገቢ፣ ወጪ እና የከፍተኛ ምድብ የፋይናንስ ማጠቃለያ ማሳወቂያዎች።</string>
+    <string name="alerts_summaries_title">ራስ-ሰር ቅኝት እና ማጠቃለያ ማሳወቂያዎች</string>
+</resources>
