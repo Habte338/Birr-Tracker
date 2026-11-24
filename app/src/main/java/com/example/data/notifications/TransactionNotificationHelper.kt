@@ -14,6 +14,8 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.core.logging.SecureLogger
+import com.example.domain.ledger.LoanAndCashCalculator
+import com.example.domain.model.LoanEntry
 import com.example.domain.model.Money
 import com.example.domain.model.TransactionType
 import com.example.domain.notifications.PeriodSummaryReport
@@ -126,6 +128,22 @@ class TransactionNotificationHelper @Inject constructor(
     )
   }
 
+  fun notifyWeeklyLoanReminder(
+    openLoans: List<LoanEntry>,
+    nowMillis: Long = System.currentTimeMillis(),
+  ) {
+    if (openLoans.isEmpty() || !hasNotificationPermission()) return
+    ensureChannels()
+    val (title, body) = LoanAndCashCalculator.buildWeeklyLoanReminderText(openLoans, nowMillis)
+    postNotification(
+      channelId = CHANNEL_LOAN_REMINDERS,
+      notificationId = 30_100,
+      title = title,
+      body = body,
+      highPriority = false,
+    )
+  }
+
   private fun postNotification(
     channelId: String,
     notificationId: Int,
@@ -189,10 +207,22 @@ class TransactionNotificationHelper @Inject constructor(
         }
       )
     }
+    if (manager.getNotificationChannel(CHANNEL_LOAN_REMINDERS) == null) {
+      manager.createNotificationChannel(
+        NotificationChannel(
+          CHANNEL_LOAN_REMINDERS,
+          context.getString(R.string.loan_channel_name),
+          NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+          description = context.getString(R.string.loan_channel_description)
+        }
+      )
+    }
   }
 
   companion object {
     const val CHANNEL_TRANSACTIONS = "birr_transactions"
     const val CHANNEL_SUMMARIES = "birr_summaries"
+    const val CHANNEL_LOAN_REMINDERS = "birr_loan_reminders"
   }
 }

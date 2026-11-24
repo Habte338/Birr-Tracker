@@ -81,6 +81,8 @@ import com.example.domain.report.PeriodBreakdownBucket
 import com.example.domain.report.ReportGroupingPeriod
 import com.example.domain.report.ReportTransactionRow
 import com.example.ui.phase3.BirrTrackerUiState
+import com.example.ui.theme.BirrCard
+import com.example.ui.theme.BirrSectionHeader
 import com.example.ui.theme.HeroAccentGold
 import com.example.ui.theme.HeroOnGold
 import com.example.ui.theme.SemanticExpense
@@ -197,11 +199,8 @@ fun ReportsTab(
 
     // Scope & Filter Card
     item {
-      Card(
+      BirrCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = RoundedCornerShape(20.dp),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text(
@@ -345,11 +344,8 @@ fun ReportsTab(
     item {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // CSV Export Card
-        Card(
+        BirrCard(
           modifier = Modifier.fillMaxWidth(),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          shape = RoundedCornerShape(20.dp),
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -406,11 +402,8 @@ fun ReportsTab(
         }
 
         // PDF Statement Card
-        Card(
+        BirrCard(
           modifier = Modifier.fillMaxWidth(),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          shape = RoundedCornerShape(20.dp),
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -470,11 +463,8 @@ fun ReportsTab(
 
     // Live Statement Preview Card
     item {
-      Card(
+      BirrCard(
         modifier = Modifier.fillMaxWidth().testTag("report_preview_card"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = RoundedCornerShape(20.dp),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Row(
@@ -630,10 +620,9 @@ private fun StatisticsBreakdownCard(
   val barColor = if (showExpenseMetric) MaterialTheme.colorScheme.primary else SemanticIncome
   val guideColor = MaterialTheme.colorScheme.outlineVariant
 
-  Card(
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  BirrCard(
     shape = RoundedCornerShape(22.dp),
+    shadowElevation = 2.dp,
     modifier = Modifier.fillMaxWidth().testTag("statistics_chart_card"),
   ) {
     Column(
@@ -821,9 +810,7 @@ private fun PeriodBreakdownBucketCard(
   bucket: PeriodBreakdownBucket,
   masked: Boolean,
 ) {
-  Card(
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  BirrCard(
     shape = RoundedCornerShape(16.dp),
     modifier = Modifier.fillMaxWidth(),
   ) {

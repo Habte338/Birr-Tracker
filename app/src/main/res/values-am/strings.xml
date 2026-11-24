@@ -98,4 +98,8 @@
     <string name="summary_channel_name">ዕለታዊ፣ ሳምንታዊ እና ወርሃዊ ማጠቃለያዎች</string>
     <string name="summary_channel_description">የገቢ፣ ወጪ እና የከፍተኛ ምድብ የፋይናንስ ማጠቃለያ ማሳወቂያዎች።</string>
     <string name="alerts_summaries_title">ራስ-ሰር ቅኝት እና ማጠቃለያ ማሳወቂያዎች</string>
+    <string name="loan_channel_name">ሳምንታዊ የብድር ማስታወሻ</string>
+    <string name="loan_channel_description">ያልተከፈሉ የተሰጡ እና የተበደሩ ብድሮችን በየሳምንቱ ያሳውቃል።</string>
+    <string name="nav_loans">የብድር መዝገብ</string>
+    <string name="nav_cash_log">የጥሬ ገንዘብ ወጪ</string>
 </resources>

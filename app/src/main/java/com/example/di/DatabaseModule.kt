@@ -13,6 +13,7 @@ import com.example.data.local.db.dao.AccountDao
 import com.example.data.local.db.dao.BudgetDao
 import com.example.data.local.db.dao.CategoryDao
 import com.example.data.local.db.dao.CategoryRuleDao
+import com.example.data.local.db.dao.LoanDao
 import com.example.data.local.db.dao.RawSmsDao
 import com.example.data.local.db.dao.TransactionDao
 import dagger.Module
@@ -70,6 +71,7 @@ object DatabaseModule {
         BirrTrackerDatabase.DATABASE_NAME,
       )
       .openHelperFactory(openHelperFactory)
+      .addMigrations(BirrTrackerDatabase.MIGRATION_1_2)
       .build()
 
   @Provides fun provideAccountDao(db: BirrTrackerDatabase): AccountDao = db.accountDao()
@@ -84,4 +86,6 @@ object DatabaseModule {
   @Provides fun provideTransactionDao(db: BirrTrackerDatabase): TransactionDao = db.transactionDao()
 
   @Provides fun provideBudgetDao(db: BirrTrackerDatabase): BudgetDao = db.budgetDao()
+
+  @Provides fun provideLoanDao(db: BirrTrackerDatabase): LoanDao = db.loanDao()
 }

@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -62,6 +63,7 @@ import com.example.R
 import com.example.core.security.BalanceMaskKeys
 import com.example.domain.model.Account
 import com.example.domain.model.Money
+import com.example.ui.theme.BirrCard
 import com.example.ui.theme.HeroAccentGold
 import com.example.ui.theme.HeroGradientEnd
 import com.example.ui.theme.HeroGradientMid
@@ -102,6 +104,12 @@ fun AccountsTab(
       Box(
         modifier =
           Modifier.fillMaxWidth()
+            .shadow(
+              elevation = 4.dp,
+              shape = RoundedCornerShape(24.dp),
+              ambientColor = Color.Black.copy(alpha = 0.16f),
+              spotColor = Color.Black.copy(alpha = 0.18f),
+            )
             .clip(RoundedCornerShape(24.dp))
             .background(
               Brush.linearGradient(
@@ -212,12 +220,7 @@ fun AccountsTab(
 
     if (state.accounts.isEmpty()) {
       item {
-        Card(
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          shape = RoundedCornerShape(20.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
+        BirrCard(modifier = Modifier.fillMaxWidth()) {
           Text(
             text = "No Telebirr or bank accounts created yet. Scan SMS or import sample fixtures to auto-discover accounts.",
             style = MaterialTheme.typography.bodyMedium,
@@ -237,10 +240,7 @@ fun AccountsTab(
           } ?: "No SMS balance yet"
         }
 
-        Card(
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          shape = RoundedCornerShape(20.dp),
+        BirrCard(
           modifier = Modifier.fillMaxWidth().testTag("account_card_${account.id}"),
         ) {
           Column(

@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
@@ -79,6 +80,7 @@ import com.example.core.security.PinHashManager
 import com.example.domain.model.Money
 import com.example.domain.notifications.SummaryPeriod
 import com.example.ui.phase3.BirrTrackerUiState
+import com.example.ui.theme.BirrCard
 import com.example.ui.theme.SemanticIncome
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -102,6 +104,8 @@ fun SecuritySettingsTab(
   onToggleWeeklySummary: (Boolean) -> Unit = {},
   onToggleMonthlySummary: (Boolean) -> Unit = {},
   onSendSummaryNow: (SummaryPeriod) -> String = { "" },
+  onToggleWeeklyLoanReminders: (Boolean) -> Unit = {},
+  onSendLoanReminderNow: () -> String = { "" },
 ) {
   val context = LocalContext.current
   val security = state.securitySettings
@@ -133,8 +137,7 @@ fun SecuritySettingsTab(
     ) {
     // App Lock & Biometric Protection Card
     item {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      BirrCard(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -292,8 +295,7 @@ fun SecuritySettingsTab(
 
     // FLAG_SECURE & Hardening Card
     item {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      BirrCard(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -357,8 +359,7 @@ fun SecuritySettingsTab(
 
     // Appearance, Balance Masking & Language Card (Habte-inspired Ethiopian UX)
     item {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      BirrCard(
         modifier = Modifier.fillMaxWidth().testTag("appearance_language_card"),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -461,8 +462,7 @@ fun SecuritySettingsTab(
 
     // Auto-Scan & Daily / Weekly / Monthly Summary Notifications Card
     item {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      BirrCard(
         modifier = Modifier.fillMaxWidth().testTag("notifications_summaries_card"),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -533,6 +533,14 @@ fun SecuritySettingsTab(
             switchTestTag = "monthly_summary_switch",
           )
 
+          NotificationSettingSwitchRow(
+            title = "Weekly Open Loan Reminders",
+            subtitle = "Every Monday morning: ${state.loanSummary.openCount} open entry(ies)",
+            checked = notifications.weeklyLoanRemindersEnabled,
+            onCheckedChange = onToggleWeeklyLoanReminders,
+            switchTestTag = "weekly_loan_reminder_switch",
+          )
+
           Text(
             text = "Send Summary Notification Now",
             style = MaterialTheme.typography.labelLarge,
@@ -545,6 +553,11 @@ fun SecuritySettingsTab(
                 modifier = Modifier.testTag("preview_${period.storageKey}_summary_chip"),
               )
             }
+            AssistChip(
+              onClick = { summaryPreviewStatus = onSendLoanReminderNow() },
+              label = { Text("Loans") },
+              modifier = Modifier.testTag("preview_loan_reminder_chip"),
+            )
           }
 
           summaryPreviewStatus?.takeIf { it.isNotBlank() }?.let { msg ->

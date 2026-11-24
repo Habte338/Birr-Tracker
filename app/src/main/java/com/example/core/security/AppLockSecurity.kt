@@ -48,6 +48,8 @@ object BalanceMaskKeys {
   const val HERO_ACCOUNTS = "hero_accounts"
   const val HERO_INSIGHTS = "hero_insights"
   const val HERO_REPORTS = "hero_reports"
+  const val HERO_LOANS = "hero_loans"
+  const val HERO_CASH = "hero_cash"
 
   fun accountKey(accountId: Long): String = "account_$accountId"
 }
@@ -79,6 +81,7 @@ data class NotificationSettingsConfig(
   val dailySummaryEnabled: Boolean = true,
   val weeklySummaryEnabled: Boolean = true,
   val monthlySummaryEnabled: Boolean = true,
+  val weeklyLoanRemindersEnabled: Boolean = true,
   val lastAutoScanAtMillis: Long = 0L,
 )
 

@@ -59,6 +59,7 @@ fun BirrTrackerTheme(
   MaterialTheme(
     colorScheme = colorScheme,
     typography = BirrTypography,
+    shapes = BirrShapes,
     content = content,
   )
 }

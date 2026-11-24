@@ -52,6 +52,7 @@ import com.example.domain.categorization.PersonCategorySummary
 import com.example.domain.model.Category
 import com.example.domain.model.Money
 import com.example.domain.model.RuleMatchType
+import com.example.ui.theme.BirrCard
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -87,8 +88,7 @@ fun RulesSettingsTab(
   ) {
     // Common People & Payees Section (e.g. Abeba -> Gym)
     item {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      BirrCard(
         modifier = Modifier.fillMaxWidth().testTag("people_directory_card"),
       ) {
         Column(
@@ -222,8 +222,7 @@ fun RulesSettingsTab(
 
     // Rule & Category Controls
     item {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      BirrCard(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(
@@ -288,8 +287,7 @@ fun RulesSettingsTab(
 
     items(state.rules, key = { it.id }) { rule ->
       val catName = categoriesById[rule.categoryId]?.name ?: "Unknown"
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      BirrCard(
         modifier = Modifier.fillMaxWidth().testTag("rule_card_${rule.id}"),
       ) {
         Row(

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
@@ -53,6 +54,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.core.logging.SecureLogger
 import com.example.core.security.findActivity
+import com.example.ui.theme.BirrCard
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -228,9 +230,7 @@ fun AuthScreen(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Card(
-          colors =
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        BirrCard(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(
@@ -333,6 +333,7 @@ fun AuthScreen(
             }
           },
           enabled = !isLoading,
+          shape = RoundedCornerShape(16.dp),
           modifier = Modifier.fillMaxWidth().height(52.dp).testTag("google_sign_in_button"),
         ) {
           if (isLoading) {

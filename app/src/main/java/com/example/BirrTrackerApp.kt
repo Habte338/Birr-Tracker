@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.example.core.logging.SecureLogger
 import com.example.data.local.preferences.UserPreferencesRepository
+import com.example.data.notifications.LoanReminderScheduler
 import com.example.data.notifications.SummaryScheduler
 import com.example.domain.repository.CategoryRepository
 import dagger.hilt.android.HiltAndroidApp
@@ -26,6 +27,8 @@ class BirrTrackerApp : Application(), Configuration.Provider {
 
   @Inject lateinit var summaryScheduler: SummaryScheduler
 
+  @Inject lateinit var loanReminderScheduler: LoanReminderScheduler
+
   private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   override val workManagerConfiguration: Configuration
@@ -42,6 +45,7 @@ class BirrTrackerApp : Application(), Configuration.Provider {
             weeklyEnabled = notifPrefs.weeklySummaryEnabled,
             monthlyEnabled = notifPrefs.monthlySummaryEnabled,
           )
+          loanReminderScheduler.syncSchedule(notifPrefs.weeklyLoanRemindersEnabled)
         }
         .onFailure { SecureLogger.e("AppInit", "Failed seeding defaults or schedules", it) }
     }

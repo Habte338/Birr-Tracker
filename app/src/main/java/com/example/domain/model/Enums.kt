@@ -53,3 +53,8 @@ enum class RuleMatchType {
   BILLER,
   SENDER,
 }
+
+enum class LoanDirection(val label: String, val shortLabel: String) {
+  LENT("Money I Lent", "Lent"),
+  BORROWED("Money I Borrowed", "Borrowed"),
+}

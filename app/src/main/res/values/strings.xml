@@ -105,4 +105,8 @@
     <string name="summary_channel_name">Daily, Weekly &amp; Monthly Summaries</string>
     <string name="summary_channel_description">Periodic Ethiopian Birr income, expense, and top-category financial summaries.</string>
     <string name="alerts_summaries_title">Auto-Scan &amp; Summary Notifications</string>
+    <string name="loan_channel_name">Weekly Loan Reminders</string>
+    <string name="loan_channel_description">Lists open lent and borrowed loans every week so nothing is forgotten.</string>
+    <string name="nav_loans">Loan Ledger</string>
+    <string name="nav_cash_log">Cash Log</string>
 </resources>

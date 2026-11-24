@@ -1,6 +1,7 @@
 package com.example.data.local.db
 
 import androidx.room.TypeConverter
+import com.example.domain.model.LoanDirection
 import com.example.domain.model.ParseConfidence
 import com.example.domain.model.RawSmsParseStatus
 import com.example.domain.model.RuleMatchType
@@ -51,4 +52,8 @@ class Converters {
   @TypeConverter fun fromRuleMatchType(v: RuleMatchType): String = v.name
 
   @TypeConverter fun toRuleMatchType(v: String): RuleMatchType = RuleMatchType.valueOf(v)
+
+  @TypeConverter fun fromLoanDirection(v: LoanDirection): String = v.name
+
+  @TypeConverter fun toLoanDirection(v: String): LoanDirection = LoanDirection.valueOf(v)
 }

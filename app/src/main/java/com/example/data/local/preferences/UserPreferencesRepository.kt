@@ -71,6 +71,7 @@ class UserPreferencesRepository @Inject constructor(
         dailySummaryEnabled = prefs[KEY_DAILY_SUMMARY_ENABLED] ?: true,
         weeklySummaryEnabled = prefs[KEY_WEEKLY_SUMMARY_ENABLED] ?: true,
         monthlySummaryEnabled = prefs[KEY_MONTHLY_SUMMARY_ENABLED] ?: true,
+        weeklyLoanRemindersEnabled = prefs[KEY_WEEKLY_LOAN_REMINDERS_ENABLED] ?: true,
         lastAutoScanAtMillis = prefs[KEY_LAST_AUTO_SCAN_MS] ?: 0L,
       )
     }
@@ -237,6 +238,10 @@ class UserPreferencesRepository @Inject constructor(
     dataStore.edit { prefs -> prefs[KEY_MONTHLY_SUMMARY_ENABLED] = enabled }
   }
 
+  suspend fun setWeeklyLoanRemindersEnabled(enabled: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_WEEKLY_LOAN_REMINDERS_ENABLED] = enabled }
+  }
+
   suspend fun setLastAutoScanAtMillis(timestampMillis: Long) {
     dataStore.edit { prefs -> prefs[KEY_LAST_AUTO_SCAN_MS] = timestampMillis }
   }
@@ -298,6 +303,7 @@ class UserPreferencesRepository @Inject constructor(
     val KEY_DAILY_SUMMARY_ENABLED = booleanPreferencesKey("daily_summary_enabled")
     val KEY_WEEKLY_SUMMARY_ENABLED = booleanPreferencesKey("weekly_summary_enabled")
     val KEY_MONTHLY_SUMMARY_ENABLED = booleanPreferencesKey("monthly_summary_enabled")
+    val KEY_WEEKLY_LOAN_REMINDERS_ENABLED = booleanPreferencesKey("weekly_loan_reminders_enabled")
     val KEY_LAST_AUTO_SCAN_MS = longPreferencesKey("last_auto_scan_at_millis")
     val KEY_AI_PROVIDER_ORDER = stringPreferencesKey("ai_provider_order")
     val KEY_AI_ENABLED_PROVIDERS = stringSetPreferencesKey("ai_enabled_providers")

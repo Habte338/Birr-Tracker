@@ -61,6 +61,7 @@ import com.example.core.ai.AiProvider
 import com.example.core.ai.AiProviderConfigUi
 import com.example.core.firebase.AppCheckProbeResult
 import com.example.core.firebase.AppCheckStatusInfo
+import com.example.ui.theme.BirrCard
 import com.example.ui.theme.SemanticIncome
 
 @Composable
@@ -93,8 +94,7 @@ fun AiProviderSettingsScreen(
   ) {
     // Active Free Gemini & App Check Status Card
     item {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      BirrCard(
         modifier = Modifier.fillMaxWidth().testTag("app_check_status_card"),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -199,8 +199,7 @@ fun AiProviderSettingsScreen(
 
     // Priority Order & Automatic Fallback Card
     item {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      BirrCard(
         modifier = Modifier.fillMaxWidth().testTag("ai_priority_order_card"),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -283,8 +282,7 @@ fun AiProviderSettingsScreen(
       val testResult = testResults[provider]
       val feedback = saveFeedback[provider]
 
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+      BirrCard(
         modifier = Modifier.fillMaxWidth().testTag("ai_provider_card_${provider.storageKey}"),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

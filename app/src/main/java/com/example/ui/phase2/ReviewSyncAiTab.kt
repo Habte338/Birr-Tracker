@@ -45,6 +45,7 @@ import com.example.R
 import com.example.core.ai.AiProvider
 import com.example.data.ai.AiStreamState
 import com.example.domain.model.Transaction
+import com.example.ui.theme.BirrCard
 import com.example.ui.theme.SemanticExpense
 import com.example.ui.theme.SemanticIncome
 import com.example.ui.theme.SemanticTransfer
@@ -70,8 +71,7 @@ fun ReviewSyncAiTab(
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
     // Cloud Firestore Backup Card
-    Card(
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    BirrCard(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(
@@ -142,8 +142,7 @@ fun ReviewSyncAiTab(
     }
 
     // Gemini AI Insights Card
-    Card(
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    BirrCard(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(
@@ -316,8 +315,7 @@ fun ReviewSyncAiTab(
             else -> SemanticExpense
           }
 
-        Card(
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        BirrCard(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(

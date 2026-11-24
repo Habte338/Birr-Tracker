@@ -28,7 +28,9 @@ import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sms
@@ -37,8 +39,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -85,15 +86,22 @@ import com.example.domain.model.TransactionSource
 import com.example.domain.model.TransactionType
 import com.example.domain.notifications.PeriodSummaryReport
 import com.example.ui.phase4.VoiceEntrySheet
+import com.example.ui.theme.BirrCard
+import com.example.ui.theme.BirrSectionHeader
 import com.example.ui.theme.HeroAccentGold
 import com.example.ui.theme.HeroGradientEnd
 import com.example.ui.theme.HeroGradientMid
 import com.example.ui.theme.HeroGradientStart
 import com.example.ui.theme.HeroOnGold
+import com.example.ui.theme.SemanticBorrowed
+import com.example.ui.theme.SemanticCash
+import com.example.ui.theme.SemanticCashBg
 import com.example.ui.theme.SemanticExpense
 import com.example.ui.theme.SemanticExpenseBg
 import com.example.ui.theme.SemanticIncome
 import com.example.ui.theme.SemanticIncomeBg
+import com.example.ui.theme.SemanticLent
+import com.example.ui.theme.SemanticLentBg
 import com.example.ui.theme.SemanticTransfer
 import com.example.ui.theme.SemanticTransferBg
 import java.time.Instant
@@ -130,6 +138,8 @@ fun LedgerTab(
   onSmartParseManual: (String, (VoiceParsedDraft) -> Unit, (String) -> Unit) -> Unit = { _, _, _ -> },
   onAssignPersonCategory: (String, Long, Boolean, Boolean) -> Unit = { _, _, _, _ -> },
   onFillVoiceOfflineFallback: ((String) -> Unit)? = null,
+  onOpenCashLog: () -> Unit = {},
+  onOpenLoanLedger: () -> Unit = {},
 ) {
   val accountsById = remember(state.accounts) { state.accounts.associateBy { it.id } }
   val categoriesById = remember(state.categories) { state.categories.associateBy { it.id } }
@@ -208,6 +218,99 @@ fun LedgerTab(
             }
           },
         )
+      }
+
+      // Compact Cash & Loans Pulse Strip
+      item {
+        val cashMasked = security.isItemMasked(BalanceMaskKeys.HERO_CASH)
+        val loansMasked = security.isItemMasked(BalanceMaskKeys.HERO_LOANS)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          BirrCard(
+            onClick = onOpenCashLog,
+            modifier = Modifier.weight(1f).testTag("pulse_cash_card"),
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = SemanticCashBg,
+                modifier = Modifier.size(34.dp),
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Icon(
+                    imageVector = Icons.Filled.Payments,
+                    contentDescription = null,
+                    tint = SemanticCash,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Today Cash",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = Money.formatDisplayEtb(state.cashExpenseSummary.todayTotal, cashMasked),
+                  style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+          }
+
+          BirrCard(
+            onClick = onOpenLoanLedger,
+            modifier = Modifier.weight(1f).testTag("pulse_loans_card"),
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              val hasOverdue = state.loanSummary.overdueCount > 0
+              Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (hasOverdue) SemanticExpenseBg else SemanticLentBg,
+                modifier = Modifier.size(34.dp),
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Icon(
+                    imageVector = Icons.Filled.Handshake,
+                    contentDescription = null,
+                    tint = if (hasOverdue) SemanticBorrowed else SemanticLent,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Open Loans (${state.loanSummary.openCount})",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text = Money.formatDisplayEtb(state.loanSummary.netLoanPosition, loansMasked, includeSign = true),
+                  style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+          }
+        }
       }
 
       // Today / Week / Month Selective-Mask Glance Strip
@@ -354,33 +457,16 @@ fun LedgerTab(
 
       // Section Header
       item {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = "Recent Transactions",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() },
-          )
-          Text(
-            text = "${state.filteredTransactions.size} item(s)",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
+        BirrSectionHeader(
+          title = "Recent Transactions",
+          trailingText = "${state.filteredTransactions.size} item(s)",
+        )
       }
 
       // Empty State
       if (state.filteredTransactions.isEmpty()) {
         item {
-          Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
+          BirrCard(modifier = Modifier.fillMaxWidth()) {
             Column(
               modifier = Modifier.padding(20.dp),
               verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -570,7 +656,8 @@ private fun QuickActionTile(
     Surface(
       shape = RoundedCornerShape(16.dp),
       color = MaterialTheme.colorScheme.surface,
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      shadowElevation = 2.dp,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
       modifier = Modifier.size(50.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
@@ -601,10 +688,9 @@ private fun PeriodGlanceTile(
   onToggleMask: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  Card(
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  BirrCard(
     shape = RoundedCornerShape(16.dp),
+    shadowElevation = 2.dp,
     modifier = modifier,
   ) {
     Column(
@@ -666,6 +752,12 @@ private fun PeriodSummaryHeroCard(
   Box(
     modifier =
       Modifier.fillMaxWidth()
+        .shadow(
+          elevation = 4.dp,
+          shape = RoundedCornerShape(24.dp),
+          ambientColor = Color.Black.copy(alpha = 0.16f),
+          spotColor = Color.Black.copy(alpha = 0.18f),
+        )
         .clip(RoundedCornerShape(24.dp))
         .background(
           Brush.linearGradient(
@@ -870,14 +962,11 @@ private fun TransactionLedgerRow(
     DateTimeFormatter.ofPattern("dd MMM · HH:mm", Locale.US).format(dt)
   }
 
-  Card(
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  BirrCard(
     shape = RoundedCornerShape(18.dp),
-    modifier =
-      Modifier.fillMaxWidth()
-        .clickable(onClick = onClick)
-        .testTag("tx_row_${tx.id}"),
+    shadowElevation = 2.dp,
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth().testTag("tx_row_${tx.id}"),
   ) {
     Column(
       modifier = Modifier.padding(14.dp),

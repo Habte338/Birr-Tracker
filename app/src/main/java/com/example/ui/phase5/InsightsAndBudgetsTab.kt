@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -78,6 +79,7 @@ import com.example.domain.ledger.BudgetProgress
 import com.example.domain.ledger.DashboardInsightsSnapshot
 import com.example.domain.model.Money
 import com.example.ui.phase3.BirrTrackerUiState
+import com.example.ui.theme.BirrCard
 import com.example.ui.theme.HeroGradientEnd
 import com.example.ui.theme.HeroGradientMid
 import com.example.ui.theme.HeroGradientStart
@@ -210,10 +212,7 @@ fun InsightsAndBudgetsTab(
               .coerceIn(0f, 1f)
           } else 0f
 
-        Card(
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          shape = RoundedCornerShape(20.dp),
+        BirrCard(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(
@@ -263,10 +262,7 @@ fun InsightsAndBudgetsTab(
 
     // Spending by Category Card (Donut left + Legend right on wider widths)
     item {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = RoundedCornerShape(20.dp),
+      BirrCard(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(
@@ -427,10 +423,7 @@ fun InsightsAndBudgetsTab(
 
     if (insights.budgetProgressList.isEmpty()) {
       item {
-        Card(
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          shape = RoundedCornerShape(20.dp),
+        BirrCard(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(
@@ -465,10 +458,7 @@ fun InsightsAndBudgetsTab(
 
     // Daily Expense Trend Chart (Interactive Sparkline / Bar toggle)
     item {
-      Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = RoundedCornerShape(20.dp),
+      BirrCard(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(
@@ -513,10 +503,7 @@ fun InsightsAndBudgetsTab(
     // Top Merchants / Payees
     if (insights.topMerchants.isNotEmpty()) {
       item {
-        Card(
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          shape = RoundedCornerShape(20.dp),
+        BirrCard(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(
@@ -644,6 +631,12 @@ private fun MonthlyInsightsHeroCard(
   Box(
     modifier =
       Modifier.fillMaxWidth()
+        .shadow(
+          elevation = 4.dp,
+          shape = RoundedCornerShape(24.dp),
+          ambientColor = Color.Black.copy(alpha = 0.16f),
+          spotColor = Color.Black.copy(alpha = 0.18f),
+        )
         .clip(RoundedCornerShape(24.dp))
         .background(
           Brush.linearGradient(
@@ -799,9 +792,7 @@ private fun BudgetProgressCard(
       (progress.percentUsed.toFloat() / 100f).coerceIn(0f, 1f)
     } else 0f
 
-  Card(
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  BirrCard(
     shape = RoundedCornerShape(18.dp),
     modifier = Modifier.fillMaxWidth().testTag("budget_card_${progress.budget.id}"),
   ) {

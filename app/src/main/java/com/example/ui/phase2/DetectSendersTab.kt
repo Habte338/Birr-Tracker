@@ -71,6 +71,7 @@ import com.example.domain.model.Transaction
 import com.example.domain.model.TransactionType
 import com.example.ui.phase3.ManualTransactionDialog
 import com.example.ui.phase3.TransactionDetailSheet
+import com.example.ui.theme.BirrCard
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -133,8 +134,7 @@ fun DetectSendersTab(
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
     // Detect Real Senders Card
-    Card(
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    BirrCard(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(
@@ -372,8 +372,7 @@ fun DetectSendersTab(
     }
 
     // Active Sender Config Card
-    Card(
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    BirrCard(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(
@@ -391,8 +390,7 @@ fun DetectSendersTab(
     }
 
     // Own Phone Numbers & Name Aliases Card
-    Card(
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    BirrCard(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(

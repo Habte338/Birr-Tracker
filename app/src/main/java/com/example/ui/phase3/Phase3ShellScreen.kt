@@ -2,6 +2,7 @@ package com.example.ui.phase3
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,27 +16,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sms
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -69,6 +76,7 @@ import com.example.ui.phase2.SmsScannerTab
 import com.example.ui.phase5.InsightsAndBudgetsTab
 import com.example.ui.phase6.ReportsTab
 import com.example.ui.phase7.SecuritySettingsTab
+import com.example.ui.theme.BirrSegmentedPillBar
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -89,6 +97,7 @@ fun Phase3ShellScreen(
   val scope = rememberCoroutineScope()
 
   var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+  var ledgerSubTab by rememberSaveable { mutableIntStateOf(0) }
   var insightsSubTab by rememberSaveable { mutableIntStateOf(0) }
   var smsSubTab by rememberSaveable { mutableIntStateOf(0) }
   var rulesSubTab by rememberSaveable { mutableIntStateOf(0) }
@@ -229,18 +238,32 @@ fun Phase3ShellScreen(
       },
       bottomBar = {
         if (!useRail) {
-          NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-          ) {
-            navItems.forEachIndexed { index, (label, icon, tag) ->
-              NavigationBarItem(
-                selected = selectedTab == index,
-                onClick = { selectedTab = index },
-                icon = { Icon(icon, contentDescription = label) },
-                label = { Text(label, maxLines = 1) },
-                modifier = Modifier.testTag(tag),
-              )
+          Column {
+            HorizontalDivider(
+              thickness = 1.dp,
+              color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            )
+            NavigationBar(
+              containerColor = MaterialTheme.colorScheme.surface,
+              tonalElevation = 0.dp,
+            ) {
+              navItems.forEachIndexed { index, (label, icon, tag) ->
+                NavigationBarItem(
+                  selected = selectedTab == index,
+                  onClick = { selectedTab = index },
+                  icon = { Icon(icon, contentDescription = label) },
+                  label = { Text(label, maxLines = 1) },
+                  colors =
+                    NavigationBarItemDefaults.colors(
+                      selectedIconColor = MaterialTheme.colorScheme.primary,
+                      selectedTextColor = MaterialTheme.colorScheme.primary,
+                      indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                      unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                      unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                  modifier = Modifier.testTag(tag),
+                )
+              }
             }
           }
         }
@@ -270,43 +293,97 @@ fun Phase3ShellScreen(
 
           when (selectedTab) {
             0 ->
-              LedgerTab(
-                state = uiState,
-                onSelectMonth = viewModel::selectMonth,
-                onSelectTypeFilter = viewModel::selectTypeFilter,
-                onClearAccountFilter = { viewModel.selectAccountFilter(null) },
-                onSearchQueryChange = viewModel::updateSearchQuery,
-                onCategorizeTransaction = { tx, categoryId, alwaysApply, customPattern, notes ->
-                  viewModel.categorizeTransaction(tx, categoryId, alwaysApply, customPattern, notes)
-                },
-                onSuggestCategoryWithAi = viewModel::suggestCategoryWithAi,
-                onConfirmOwnTransfer = viewModel::confirmOwnTransfer,
-                onUndoOwnTransfer = viewModel::undoOwnTransfer,
-                onAddManualTransaction = viewModel::addManualTransaction,
-                onStartVoiceRecording = viewModel::startVoiceRecording,
-                onStopVoiceRecordingAndParse = viewModel::stopVoiceRecordingAndParse,
-                onCancelVoiceRecording = viewModel::cancelVoiceRecording,
-                onParseVoiceText = viewModel::parseVoiceText,
-                onResetVoiceEntry = viewModel::resetVoiceEntryState,
-                onConfirmVoiceEntry = viewModel::confirmAndSaveVoiceEntry,
-                onGoToScanner = { selectedTab = 3 },
-                modifier = contentModifier,
-                onToggleBalanceMask = viewModel::toggleBalanceMasked,
-                onToggleItemBalanceMask = viewModel::toggleItemBalanceMask,
-                onOpenPeopleRules = {
-                  selectedTab = 4
-                  rulesSubTab = 0
-                },
-                onDismissAutoScanBanner = viewModel::dismissAutoScanBanner,
-                onCreateCategoryAndSelect = { name, onCreated ->
-                  viewModel.createCustomCategoryAndSelect(name = name, onCreated = onCreated)
-                },
-                onSmartParseManual = viewModel::smartParseDraftForManual,
-                onAssignPersonCategory = { personName, catId, applyPast, applyFuture ->
-                  viewModel.assignCategoryToPerson(personName, catId, applyPast, applyFuture)
-                },
-                onFillVoiceOfflineFallback = viewModel::fillVoiceOfflineFallback,
-              )
+              Column(modifier = contentModifier) {
+                BirrSegmentedPillBar(
+                  options =
+                    listOf(
+                      Triple(
+                        stringResource(R.string.nav_ledger),
+                        Icons.AutoMirrored.Filled.ReceiptLong,
+                        "ledger_subtab_transactions",
+                      ),
+                      Triple(
+                        stringResource(R.string.nav_cash_log),
+                        Icons.Filled.Payments,
+                        "ledger_subtab_cash",
+                      ),
+                      Triple(
+                        stringResource(R.string.nav_loans),
+                        Icons.Filled.Handshake,
+                        "ledger_subtab_loans",
+                      ),
+                    ),
+                  selectedIndex = ledgerSubTab,
+                  onSelect = { ledgerSubTab = it },
+                  modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+                when (ledgerSubTab) {
+                  0 ->
+                    LedgerTab(
+                      state = uiState,
+                      onSelectMonth = viewModel::selectMonth,
+                      onSelectTypeFilter = viewModel::selectTypeFilter,
+                      onClearAccountFilter = { viewModel.selectAccountFilter(null) },
+                      onSearchQueryChange = viewModel::updateSearchQuery,
+                      onCategorizeTransaction = { tx, categoryId, alwaysApply, customPattern, notes ->
+                        viewModel.categorizeTransaction(
+                          tx,
+                          categoryId,
+                          alwaysApply,
+                          customPattern,
+                          notes,
+                        )
+                      },
+                      onSuggestCategoryWithAi = viewModel::suggestCategoryWithAi,
+                      onConfirmOwnTransfer = viewModel::confirmOwnTransfer,
+                      onUndoOwnTransfer = viewModel::undoOwnTransfer,
+                      onAddManualTransaction = viewModel::addManualTransaction,
+                      onStartVoiceRecording = viewModel::startVoiceRecording,
+                      onStopVoiceRecordingAndParse = viewModel::stopVoiceRecordingAndParse,
+                      onCancelVoiceRecording = viewModel::cancelVoiceRecording,
+                      onParseVoiceText = viewModel::parseVoiceText,
+                      onResetVoiceEntry = viewModel::resetVoiceEntryState,
+                      onConfirmVoiceEntry = viewModel::confirmAndSaveVoiceEntry,
+                      onGoToScanner = { selectedTab = 3 },
+                      modifier = Modifier.fillMaxSize(),
+                      onToggleBalanceMask = viewModel::toggleBalanceMasked,
+                      onToggleItemBalanceMask = viewModel::toggleItemBalanceMask,
+                      onOpenPeopleRules = {
+                        selectedTab = 4
+                        rulesSubTab = 0
+                      },
+                      onDismissAutoScanBanner = viewModel::dismissAutoScanBanner,
+                      onCreateCategoryAndSelect = { name, onCreated ->
+                        viewModel.createCustomCategoryAndSelect(name = name, onCreated = onCreated)
+                      },
+                      onSmartParseManual = viewModel::smartParseDraftForManual,
+                      onAssignPersonCategory = { personName, catId, applyPast, applyFuture ->
+                        viewModel.assignCategoryToPerson(personName, catId, applyPast, applyFuture)
+                      },
+                      onFillVoiceOfflineFallback = viewModel::fillVoiceOfflineFallback,
+                      onOpenCashLog = { ledgerSubTab = 1 },
+                      onOpenLoanLedger = { ledgerSubTab = 2 },
+                    )
+                  1 ->
+                    QuickCashExpenseTab(
+                      state = uiState,
+                      onLogCashExpense = viewModel::logQuickCashExpense,
+                      onToggleItemBalanceMask = viewModel::toggleItemBalanceMask,
+                      modifier = Modifier.fillMaxSize(),
+                    )
+                  else ->
+                    LoanLedgerTab(
+                      state = uiState,
+                      onAddLoan = viewModel::addLoanEntry,
+                      onMarkPaid = viewModel::markLoanAsPaid,
+                      onReopenLoan = viewModel::reopenLoan,
+                      onDeleteLoan = viewModel::deleteLoan,
+                      onSendWeeklyReminderNow = viewModel::sendWeeklyLoanReminderNow,
+                      onToggleItemBalanceMask = viewModel::toggleItemBalanceMask,
+                      modifier = Modifier.fillMaxSize(),
+                    )
+                }
+              }
 
             1 ->
               Column(modifier = contentModifier) {
@@ -364,6 +441,7 @@ fun Phase3ShellScreen(
                 onVerifyAllBalances = viewModel::verifyAllBalanceChains,
                 onOpenAccountTransactions = { accountId ->
                   viewModel.selectAccountFilter(accountId)
+                  ledgerSubTab = 0
                   selectedTab = 0
                 },
                 modifier = contentModifier,
@@ -490,6 +568,8 @@ fun Phase3ShellScreen(
                       onToggleWeeklySummary = viewModel::setWeeklySummaryEnabled,
                       onToggleMonthlySummary = viewModel::setMonthlySummaryEnabled,
                       onSendSummaryNow = viewModel::sendSummaryNotificationNow,
+                      onToggleWeeklyLoanReminders = viewModel::setWeeklyLoanRemindersEnabled,
+                      onSendLoanReminderNow = viewModel::sendWeeklyLoanReminderNow,
                     )
                 }
               }
@@ -506,20 +586,40 @@ private fun SubTabSwitcher(
   selectedIndex: Int,
   onSelect: (Int) -> Unit,
 ) {
-  Row(
-    modifier =
-      Modifier.fillMaxWidth()
-        .horizontalScroll(rememberScrollState())
-        .padding(horizontal = 16.dp, vertical = 6.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+    shape = RoundedCornerShape(16.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
   ) {
-    options.forEachIndexed { index, label ->
-      FilterChip(
-        selected = selectedIndex == index,
-        onClick = { onSelect(index) },
-        label = { Text(label) },
-        modifier = Modifier.testTag("subtab_${label.lowercase().replace(" ", "_")}"),
-      )
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .horizontalScroll(rememberScrollState())
+          .padding(horizontal = 6.dp, vertical = 3.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      options.forEachIndexed { index, label ->
+        FilterChip(
+          selected = selectedIndex == index,
+          onClick = { onSelect(index) },
+          shape = RoundedCornerShape(12.dp),
+          colors =
+            FilterChipDefaults.filterChipColors(
+              selectedContainerColor = MaterialTheme.colorScheme.surface,
+              selectedLabelColor = MaterialTheme.colorScheme.primary,
+            ),
+          border =
+            FilterChipDefaults.filterChipBorder(
+              enabled = true,
+              selected = selectedIndex == index,
+              borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+              selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+            ),
+          label = { Text(label) },
+          modifier = Modifier.testTag("subtab_${label.lowercase().replace(" ", "_")}"),
+        )
+      }
     }
   }
 }

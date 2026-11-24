@@ -52,6 +52,7 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.sms.InboxScanRange
 import com.example.domain.parser.SmsFixturesCatalog
+import com.example.ui.theme.BirrCard
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -124,8 +125,7 @@ fun SmsScannerTab(
     }
 
     // SMS Permissions & Inbox Scan Card
-    Card(
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    BirrCard(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(
@@ -209,8 +209,7 @@ fun SmsScannerTab(
     }
 
     // Interactive Fixture & Raw SMS Tester Card
-    Card(
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    BirrCard(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(
@@ -343,8 +342,8 @@ private fun MetricTile(
   value: String,
   modifier: Modifier = Modifier,
 ) {
-  Card(
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+  BirrCard(
+    containerColor = MaterialTheme.colorScheme.surface,
     modifier = modifier,
   ) {
     Column(

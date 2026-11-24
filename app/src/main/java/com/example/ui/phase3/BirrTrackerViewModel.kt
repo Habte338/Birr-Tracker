@@ -24,6 +24,7 @@ import com.example.data.ai.AiStreamState
 import com.example.data.ai.BirrAiRepository
 import com.example.data.ai.VoiceParsedDraft
 import com.example.data.local.preferences.UserPreferencesRepository
+import com.example.data.notifications.LoanReminderScheduler
 import com.example.data.notifications.SummaryScheduler
 import com.example.data.notifications.TransactionNotificationHelper
 import com.example.data.remote.CloudAccount
@@ -41,14 +42,19 @@ import com.example.domain.categorization.PersonCategorySummary
 import com.example.domain.categorization.RuleCategorizer
 import com.example.domain.ingestion.IngestOutcome
 import com.example.domain.ingestion.TransactionIngestionCoordinator
+import com.example.domain.ledger.CashExpenseDailySnapshot
 import com.example.domain.ledger.DashboardAnalytics
 import com.example.domain.ledger.DashboardInsightsSnapshot
 import com.example.domain.ledger.LedgerCalculator
+import com.example.domain.ledger.LoanAndCashCalculator
+import com.example.domain.ledger.LoanSummarySnapshot
 import com.example.domain.ledger.PeriodLedgerSummary
 import com.example.domain.model.Account
 import com.example.domain.model.Budget
 import com.example.domain.model.Category
 import com.example.domain.model.CategoryRule
+import com.example.domain.model.LoanDirection
+import com.example.domain.model.LoanEntry
 import com.example.domain.model.Money
 import com.example.domain.model.ParseConfidence
 import com.example.domain.model.RawSmsRecord
@@ -70,6 +76,7 @@ import com.example.domain.report.ReportSnapshotBuilder
 import com.example.domain.repository.AccountRepository
 import com.example.domain.repository.BudgetRepository
 import com.example.domain.repository.CategoryRepository
+import com.example.domain.repository.LoanRepository
 import com.example.domain.repository.TransactionRepository
 import com.example.ui.phase2.CloudSyncUiState
 import com.example.ui.phase2.Phase2ActionState
@@ -184,6 +191,9 @@ data class BirrTrackerUiState(
   val appCheckStatus: AppCheckStatusInfo = AppCheckDiagnostics.lastStatus,
   val appCheckProbeResult: AppCheckProbeResult? = null,
   val isProbingAppCheck: Boolean = false,
+  val loans: List<LoanEntry> = emptyList(),
+  val loanSummary: LoanSummarySnapshot = LoanSummarySnapshot(),
+  val cashExpenseSummary: CashExpenseDailySnapshot = CashExpenseDailySnapshot(),
 ) {
   val activeAiBadgeLabel: String
     get() {
@@ -215,6 +225,7 @@ private data class LedgerCoreData(
   val rules: List<CategoryRule>,
   val transactions: List<Transaction>,
   val unparsedSms: List<RawSmsRecord>,
+  val loans: List<LoanEntry> = emptyList(),
 )
 
 private data class CloudObservationSnapshot(
@@ -239,6 +250,7 @@ class BirrTrackerViewModel @Inject constructor(
   private val categoryRepository: CategoryRepository,
   private val transactionRepository: TransactionRepository,
   private val budgetRepository: BudgetRepository,
+  private val loanRepository: LoanRepository,
   private val budgetAlertEvaluator: BudgetAlertEvaluator,
   private val preferencesRepository: UserPreferencesRepository,
   private val smsInboxReader: SmsInboxReader,
@@ -252,6 +264,7 @@ class BirrTrackerViewModel @Inject constructor(
   private val reportFileExporter: ReportFileExporter,
   private val transactionNotificationHelper: TransactionNotificationHelper,
   private val summaryScheduler: SummaryScheduler,
+  private val loanReminderScheduler: LoanReminderScheduler,
 ) : ViewModel() {
 
   private val filterState = MutableStateFlow(LedgerFilterState())
@@ -280,10 +293,13 @@ class BirrTrackerViewModel @Inject constructor(
       accountRepository.observeActiveAccounts(),
       categoryRepository.observeCategories(),
       categoryRepository.observeRules(),
-      transactionRepository.observeAllTransactions(),
+      combine(
+        transactionRepository.observeAllTransactions(),
+        loanRepository.observeAllLoans(),
+      ) { txs, loans -> txs to loans },
       transactionRepository.observeUnparsedSms(),
-    ) { accounts, categories, rules, transactions, unparsed ->
-      LedgerCoreData(accounts, categories, rules, transactions, unparsed)
+    ) { accounts, categories, rules, (transactions, loans), unparsed ->
+      LedgerCoreData(accounts, categories, rules, transactions, unparsed, loans)
     }
 
   private val configAndCloudFlow =
@@ -449,6 +465,9 @@ class BirrTrackerViewModel @Inject constructor(
           SummaryCalculator.compute(SummaryPeriod.WEEKLY, core.transactions, core.categories, nowMs)
         val monthlySummary =
           SummaryCalculator.compute(SummaryPeriod.MONTHLY, core.transactions, core.categories, nowMs)
+        val loanSummary = LoanAndCashCalculator.computeLoanSummary(core.loans, nowMs)
+        val cashSummary =
+          LoanAndCashCalculator.computeCashExpenseSummary(core.transactions, core.accounts, nowMs)
 
         BirrTrackerUiState(
           accounts = core.accounts,
@@ -486,6 +505,9 @@ class BirrTrackerViewModel @Inject constructor(
           appCheckStatus = bundle.aiConfigUi.appCheckStatus,
           appCheckProbeResult = bundle.aiConfigUi.appCheckProbeResult,
           isProbingAppCheck = bundle.aiConfigUi.isProbingAppCheck,
+          loans = core.loans,
+          loanSummary = loanSummary,
+          cashExpenseSummary = cashSummary,
         )
       }
       .stateIn(
@@ -1715,6 +1737,131 @@ class BirrTrackerViewModel @Inject constructor(
     } else {
       "${report.toNotificationTitle()}: ${report.toNotificationBody()}"
     }
+  }
+
+  // --- Loan Ledger & Weekly Reminders ---
+
+  fun addLoanEntry(
+    personName: String,
+    amountText: String,
+    direction: LoanDirection,
+    loanDateMillis: Long,
+    dueDateMillis: Long?,
+    notes: String,
+  ): String? {
+    val cleanName = personName.trim()
+    if (cleanName.isEmpty()) {
+      return "Enter the person's name."
+    }
+    val parsedAmount = Money.parseEtb(amountText)
+    if (parsedAmount == null || parsedAmount <= BigDecimal.ZERO) {
+      return "Enter a valid positive ETB amount."
+    }
+    viewModelScope.launch {
+      loanRepository.insertLoan(
+        LoanEntry(
+          personName = cleanName,
+          amount = Money.normalizeScale(parsedAmount),
+          direction = direction,
+          loanDateMillis = loanDateMillis,
+          dueDateMillis = dueDateMillis,
+          isPaid = false,
+          notes = notes.trim().takeIf { it.isNotEmpty() },
+        )
+      )
+    }
+    return null
+  }
+
+  fun markLoanAsPaid(loanId: Long) {
+    viewModelScope.launch {
+      loanRepository.markAsPaid(loanId, System.currentTimeMillis())
+    }
+  }
+
+  fun reopenLoan(loanId: Long) {
+    viewModelScope.launch {
+      loanRepository.markAsOpen(loanId)
+    }
+  }
+
+  fun deleteLoan(loanId: Long) {
+    viewModelScope.launch {
+      loanRepository.deleteLoan(loanId)
+    }
+  }
+
+  fun setWeeklyLoanRemindersEnabled(enabled: Boolean) {
+    viewModelScope.launch {
+      preferencesRepository.setWeeklyLoanRemindersEnabled(enabled)
+      loanReminderScheduler.syncSchedule(enabled)
+    }
+  }
+
+  fun sendWeeklyLoanReminderNow(): String {
+    val openLoans = uiState.value.loanSummary.openLoans
+    if (openLoans.isEmpty()) {
+      return "All loans are paid — no open entries to remind."
+    }
+    val (title, body) = LoanAndCashCalculator.buildWeeklyLoanReminderText(openLoans)
+    return if (transactionNotificationHelper.hasNotificationPermission()) {
+      transactionNotificationHelper.notifyWeeklyLoanReminder(openLoans)
+      "$title notification posted."
+    } else {
+      "$title: $body"
+    }
+  }
+
+  // --- Quick Cash Expense Log ---
+
+  fun logQuickCashExpense(
+    amountText: String,
+    presetLabel: String,
+    categoryId: Long?,
+    notes: String,
+  ): String? {
+    val parsedAmount = Money.parseEtb(amountText)
+    if (parsedAmount == null || parsedAmount <= BigDecimal.ZERO) {
+      return "Enter a valid positive ETB cash amount."
+    }
+    val normalizedAmount = Money.normalizeScale(parsedAmount)
+    val cleanLabel = presetLabel.trim().ifEmpty { "Cash Expense" }
+    val cleanNotes = notes.trim().takeIf { it.isNotEmpty() } ?: cleanLabel
+
+    viewModelScope.launch {
+      val cashAccount =
+        accountRepository.getOrCreateAccount(
+          senderType = SenderType.CUSTOM,
+          senderKey = "CASH",
+          maskedNumber = null,
+          defaultDisplayName = "Cash Wallet",
+        )
+      val now = System.currentTimeMillis()
+      val dedupeHash =
+        TextNormalizer.sha256("CASH|${cashAccount.accountKey}|$now|${UUID.randomUUID()}")
+      val tx =
+        Transaction(
+          accountId = cashAccount.id,
+          categoryId = categoryId,
+          amount = normalizedAmount,
+          totalDebited = normalizedAmount,
+          type = TransactionType.EXPENSE,
+          subtype = TransactionSubtype.OTHER,
+          source = TransactionSource.MANUAL,
+          counterpartyName = cleanLabel,
+          accountMasked = cashAccount.maskedNumber,
+          dedupeHash = dedupeHash,
+          timestamp = now,
+          rawSender = "Cash",
+          parseConfidence = ParseConfidence.HIGH,
+          needsReview = categoryId == null,
+          isExcludedFromTotals = false,
+          notes = cleanNotes,
+        )
+      transactionRepository.insertTransaction(tx)
+      evaluateBudgetAlerts(LedgerCalculator.yearMonthOf(now))
+    }
+    return null
   }
 
   // --- Multi-Provider AI Keystore & App Check Diagnostics ---

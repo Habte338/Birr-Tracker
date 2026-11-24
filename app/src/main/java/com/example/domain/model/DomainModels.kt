@@ -130,3 +130,16 @@ data class VaultStatus(
   val rawSmsCount: Int,
   val hasInternetPermission: Boolean,
 )
+
+data class LoanEntry(
+  val id: Long = 0L,
+  val personName: String,
+  val amount: BigDecimal,
+  val direction: LoanDirection,
+  val loanDateMillis: Long,
+  val dueDateMillis: Long? = null,
+  val isPaid: Boolean = false,
+  val paidAtMillis: Long? = null,
+  val notes: String? = null,
+  val createdAtMillis: Long = System.currentTimeMillis(),
+)
