@@ -1,41 +1,21 @@
 {
   "entities": {
-    "CloudAccount": {
-      "title": "CloudAccount",
-      "description": "Synced bank or Telebirr account summary for a signed-in user.",
+    "CloudCategory": {
+      "title": "CloudCategory",
+      "description": "Synced default or custom spending/income category for a signed-in user.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Authenticated owner UID."
-        },
-        "accountKey": {
-          "type": "string",
-          "description": "Unique account identifier such as TELEBIRR:DEFAULT or CBE:1********5761."
-        },
-        "senderType": {
-          "type": "string",
-          "enum": ["TELEBIRR", "BOA", "CBE", "CUSTOM"]
-        },
-        "maskedNumber": {
-          "type": "string"
-        },
-        "displayName": {
-          "type": "string"
-        },
-        "currentBalance": {
-          "type": "string",
-          "description": "Exact BigDecimal decimal string."
-        },
-        "currency": {
-          "type": "string"
-        },
-        "balanceDiscrepancy": {
-          "type": "boolean"
-        },
-        "archived": {
-          "type": "boolean"
-        },
+        "userId": { "type": "string" },
+        "syncId": { "type": "string" },
+        "name": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "colorHex": { "type": "integer" },
+        "isSystem": { "type": "boolean" },
+        "isInternalTransfer": { "type": "boolean" },
+        "isCustom": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "clientUpdatedAtMillis": { "type": "integer" },
+        "deletedAtMillis": { "type": "integer" },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -49,48 +29,108 @@
       },
       "required": [
         "userId",
+        "syncId",
+        "name",
+        "iconKey",
+        "colorHex",
+        "isSystem",
+        "isInternalTransfer",
+        "isCustom",
+        "sortOrder",
+        "clientUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudCategoryRule": {
+      "title": "CloudCategoryRule",
+      "description": "Synced people, keyword, biller, or sender categorization rule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "syncId": { "type": "string" },
+        "pattern": { "type": "string" },
+        "matchType": {
+          "type": "string",
+          "enum": ["KEYWORD", "COUNTERPARTY_EXACT", "BILLER", "SENDER"]
+        },
+        "categorySyncId": { "type": "string" },
+        "priority": { "type": "integer" },
+        "isUserLearned": { "type": "boolean" },
+        "isEnabled": { "type": "boolean" },
+        "clientUpdatedAtMillis": { "type": "integer" },
+        "deletedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "syncId",
+        "pattern",
+        "matchType",
+        "categorySyncId",
+        "priority",
+        "isUserLearned",
+        "isEnabled",
+        "clientUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudAccount": {
+      "title": "CloudAccount",
+      "description": "Synced bank, Telebirr, or Cash Wallet account summary for a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "syncId": { "type": "string" },
+        "accountKey": { "type": "string" },
+        "senderType": {
+          "type": "string",
+          "enum": ["TELEBIRR", "BOA", "CBE", "CUSTOM"]
+        },
+        "maskedNumber": { "type": "string" },
+        "displayName": { "type": "string" },
+        "currentBalance": { "type": "string" },
+        "lastBalanceUpdatedAtMillis": { "type": "integer" },
+        "currency": { "type": "string" },
+        "balanceDiscrepancy": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "clientUpdatedAtMillis": { "type": "integer" },
+        "deletedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "syncId",
         "accountKey",
         "senderType",
         "displayName",
         "currency",
         "balanceDiscrepancy",
         "archived",
+        "clientUpdatedAtMillis",
         "createdAt",
         "updatedAt"
       ]
     },
     "CloudTransaction": {
       "title": "CloudTransaction",
-      "description": "Parsed transaction summary synced for cross-device backup without raw SMS text.",
+      "description": "Parsed, manual, voice, or cash transaction synced without raw SMS bodies.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string"
-        },
-        "accountKey": {
-          "type": "string"
-        },
-        "categoryName": {
-          "type": "string"
-        },
-        "amount": {
-          "type": "string"
-        },
-        "fee": {
-          "type": "string"
-        },
-        "vatOnFee": {
-          "type": "string"
-        },
-        "otherCharges": {
-          "type": "string"
-        },
-        "totalDebited": {
-          "type": "string"
-        },
-        "currency": {
-          "type": "string"
-        },
+        "userId": { "type": "string" },
+        "syncId": { "type": "string" },
+        "accountKey": { "type": "string" },
+        "categorySyncId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "amount": { "type": "string" },
+        "fee": { "type": "string" },
+        "vatOnFee": { "type": "string" },
+        "otherCharges": { "type": "string" },
+        "totalDebited": { "type": "string" },
+        "currency": { "type": "string" },
         "type": {
           "type": "string",
           "enum": ["INCOME", "EXPENSE", "TRANSFER_OUT", "TRANSFER_IN", "OWN_ACCOUNT_TRANSFER"]
@@ -103,48 +143,35 @@
           "type": "string",
           "enum": ["SMS", "VOICE", "MANUAL"]
         },
-        "balanceAfter": {
-          "type": "string"
-        },
-        "counterpartyName": {
-          "type": "string"
-        },
-        "referenceId": {
-          "type": "string"
-        },
-        "dedupeHash": {
-          "type": "string"
-        },
-        "occurredAtMillis": {
-          "type": "integer"
-        },
-        "rawSender": {
-          "type": "string"
-        },
+        "balanceAfter": { "type": "string" },
+        "counterpartyName": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "dedupeHash": { "type": "string" },
+        "occurredAtMillis": { "type": "integer" },
+        "rawSender": { "type": "string" },
         "parseConfidence": {
           "type": "string",
           "enum": ["HIGH", "MEDIUM", "LOW"]
         },
-        "needsReview": {
-          "type": "boolean"
-        },
-        "excludedFromTotals": {
-          "type": "boolean"
-        },
-        "forSomeoneElse": {
-          "type": "boolean"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "needsReview": { "type": "boolean" },
+        "excludedFromTotals": { "type": "boolean" },
+        "forSomeoneElse": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "receiptUrl": { "type": "string" },
+        "packageName": { "type": "string" },
+        "beneficiaryPhone": { "type": "string" },
+        "billerName": { "type": "string" },
+        "billReference": { "type": "string" },
+        "linkedTransferGroupId": { "type": "string" },
+        "isTransferConfirmed": { "type": "boolean" },
+        "clientUpdatedAtMillis": { "type": "integer" },
+        "deletedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "userId",
+        "syncId",
         "accountKey",
         "amount",
         "fee",
@@ -162,23 +189,164 @@
         "needsReview",
         "excludedFromTotals",
         "forSomeoneElse",
+        "isTransferConfirmed",
+        "clientUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudBudget": {
+      "title": "CloudBudget",
+      "description": "Synced monthly category budget limit and threshold alert state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "syncId": { "type": "string" },
+        "categorySyncId": { "type": "string" },
+        "yearMonth": { "type": "string" },
+        "monthlyLimit": { "type": "string" },
+        "alert80Triggered": { "type": "boolean" },
+        "alert100Triggered": { "type": "boolean" },
+        "clientUpdatedAtMillis": { "type": "integer" },
+        "deletedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "syncId",
+        "categorySyncId",
+        "yearMonth",
+        "monthlyLimit",
+        "alert80Triggered",
+        "alert100Triggered",
+        "clientUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudLoan": {
+      "title": "CloudLoan",
+      "description": "Synced lent or borrowed loan entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "syncId": { "type": "string" },
+        "personName": { "type": "string" },
+        "amount": { "type": "string" },
+        "direction": {
+          "type": "string",
+          "enum": ["LENT", "BORROWED"]
+        },
+        "loanDateMillis": { "type": "integer" },
+        "dueDateMillis": { "type": "integer" },
+        "isPaid": { "type": "boolean" },
+        "paidAtMillis": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "clientUpdatedAtMillis": { "type": "integer" },
+        "deletedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "syncId",
+        "personName",
+        "amount",
+        "direction",
+        "loanDateMillis",
+        "isPaid",
+        "createdAtMillis",
+        "clientUpdatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudProfilePreferences": {
+      "title": "CloudProfilePreferences",
+      "description": "Non-secret app preferences (senders, own identity aliases, theme, language, notification toggles). Excludes PIN hashes and API keys.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "telebirrSenders": { "type": "array" },
+        "boaSenders": { "type": "array" },
+        "cbeSenders": { "type": "array" },
+        "ownPhoneNumbers": { "type": "array" },
+        "ownNameAliases": { "type": "array" },
+        "themeMode": {
+          "type": "string",
+          "enum": ["system", "light", "dark"]
+        },
+        "appLanguage": {
+          "type": "string",
+          "enum": ["system", "en", "am"]
+        },
+        "balanceMasked": { "type": "boolean" },
+        "maskedBalanceKeys": { "type": "array" },
+        "revealedBalanceKeys": { "type": "array" },
+        "autoScanOnOpenEnabled": { "type": "boolean" },
+        "transactionAlertsEnabled": { "type": "boolean" },
+        "dailySummaryEnabled": { "type": "boolean" },
+        "weeklySummaryEnabled": { "type": "boolean" },
+        "monthlySummaryEnabled": { "type": "boolean" },
+        "weeklyLoanRemindersEnabled": { "type": "boolean" },
+        "clientUpdatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "telebirrSenders",
+        "boaSenders",
+        "cbeSenders",
+        "ownPhoneNumbers",
+        "ownNameAliases",
+        "themeMode",
+        "appLanguage",
+        "balanceMasked",
+        "maskedBalanceKeys",
+        "revealedBalanceKeys",
+        "autoScanOnOpenEnabled",
+        "transactionAlertsEnabled",
+        "dailySummaryEnabled",
+        "weeklySummaryEnabled",
+        "monthlySummaryEnabled",
+        "weeklyLoanRemindersEnabled",
+        "clientUpdatedAtMillis",
         "createdAt",
         "updatedAt"
       ]
     }
   },
   "firestore": {
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CloudCategory" },
+      "description": "User-scoped categories."
+    },
+    "/users/{userId}/rules/{ruleId}": {
+      "schema": { "$ref": "#/entities/CloudCategoryRule" },
+      "description": "User-scoped categorization & people rules."
+    },
     "/users/{userId}/accounts/{accountId}": {
-      "schema": {
-        "$ref": "#/entities/CloudAccount"
-      },
+      "schema": { "$ref": "#/entities/CloudAccount" },
       "description": "User-scoped account summaries."
     },
     "/users/{userId}/transactions/{transactionId}": {
-      "schema": {
-        "$ref": "#/entities/CloudTransaction"
-      },
-      "description": "User-scoped parsed transaction backups."
+      "schema": { "$ref": "#/entities/CloudTransaction" },
+      "description": "User-scoped parsed/manual/cash transaction backups."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/CloudBudget" },
+      "description": "User-scoped monthly category budgets."
+    },
+    "/users/{userId}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/CloudLoan" },
+      "description": "User-scoped lent/borrowed loan entries."
+    },
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/CloudProfilePreferences" },
+      "description": "User-scoped non-secret preferences document (docId = preferences)."
     }
   }
 }

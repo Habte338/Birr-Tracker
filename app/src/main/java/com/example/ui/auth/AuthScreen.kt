@@ -143,6 +143,7 @@ fun AuthScreen(
   signInDelegate: GoogleSignInDelegate? = null,
   attemptSilentRestore: Boolean = true,
   onSignedIn: (() -> Unit)? = null,
+  onContinueOffline: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -345,6 +346,19 @@ fun AuthScreen(
           } else {
             Text(
               text = stringResource(R.string.action_google_sign_in),
+              style = MaterialTheme.typography.titleMedium,
+            )
+          }
+        }
+
+        if (onContinueOffline != null) {
+          androidx.compose.material3.OutlinedButton(
+            onClick = onContinueOffline,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("continue_offline_button"),
+          ) {
+            Text(
+              text = "Continue Offline / Local Mode",
               style = MaterialTheme.typography.titleMedium,
             )
           }

@@ -17,6 +17,7 @@ import com.example.domain.model.TransactionType
 import com.example.domain.model.UserIdentityConfig
 import com.example.domain.parser.BoaParser
 import com.example.domain.parser.CbeParser
+import com.example.domain.parser.EthiopianBankAdapterParser
 import com.example.domain.parser.GenericEthiopianBankParser
 import com.example.domain.parser.ParseResult
 import com.example.domain.parser.ParsedTransactionDraft
@@ -56,6 +57,7 @@ class TransactionIngestionCoordinator @Inject constructor(
   private val telebirrParser = TelebirrParser()
   private val boaParser = BoaParser()
   private val cbeParser = CbeParser()
+  private val ethiopianBankParser = EthiopianBankAdapterParser()
   private val genericBankParser = GenericEthiopianBankParser()
 
   suspend fun ingestSms(
@@ -80,6 +82,7 @@ class TransactionIngestionCoordinator @Inject constructor(
           receivedAt = receivedAtMillis,
           contentHash = contentHash,
           parseStatus = RawSmsParseStatus.PENDING,
+          parserVersion = parser.parserVersion,
         )
       )
 
@@ -90,6 +93,8 @@ class TransactionIngestionCoordinator @Inject constructor(
           status = RawSmsParseStatus.IGNORED_OTP_OR_PROMO,
           error = result.reason,
           transactionId = null,
+          parserVersion = parser.parserVersion,
+          confidenceLabel = "IGNORED",
         )
         IngestOutcome.Ignored(result.reason)
       }
@@ -100,6 +105,8 @@ class TransactionIngestionCoordinator @Inject constructor(
           status = RawSmsParseStatus.UNPARSED,
           error = result.reason,
           transactionId = null,
+          parserVersion = parser.parserVersion,
+          confidenceLabel = "UNPARSED",
         )
         SecureLogger.w("Ingest", "Unparsed SMS stored for review from ${parser.senderType}")
         IngestOutcome.Unparsed(rawSmsId, result.reason)
@@ -128,6 +135,8 @@ class TransactionIngestionCoordinator @Inject constructor(
         status = RawSmsParseStatus.DUPLICATE,
         error = "Duplicate reference or hash",
         transactionId = existing.id,
+        parserVersion = draft.parserVersion,
+        confidenceLabel = "DUPLICATE",
       )
       return IngestOutcome.Duplicate("Duplicate transaction")
     }
@@ -204,8 +213,12 @@ class TransactionIngestionCoordinator @Inject constructor(
       if (matchingCounterpart != null) {
         hasDiscrepancy || finalConfidence == ParseConfidence.LOW
       } else {
-        categorization.needsReview || hasDiscrepancy || finalConfidence == ParseConfidence.LOW
+        draft.needsReview || categorization.needsReview || hasDiscrepancy || finalConfidence == ParseConfidence.LOW
       }
+
+    // Hold parser-level low-confidence drafts out of spend/income totals until confirmed in review queue.
+    val holdOutOfTotals =
+      excludedFromTotals || (finalConfidence == ParseConfidence.LOW && draft.parseConfidence == ParseConfidence.LOW)
 
     val transaction =
       Transaction(
@@ -235,11 +248,13 @@ class TransactionIngestionCoordinator @Inject constructor(
         billReference = draft.billReference,
         rawSender = draft.rawSender,
         parseConfidence = finalConfidence,
+        parserVersion = draft.parserVersion,
         needsReview = needsReview,
-        isExcludedFromTotals = excludedFromTotals,
+        isExcludedFromTotals = holdOutOfTotals,
         linkedTransferGroupId = linkedGroupId,
         isTransferConfirmed = true,
         rawSmsId = rawSmsId,
+        notes = draft.parseNotes,
       )
 
     val insertedId = transactionRepository.insertTransaction(transaction)
@@ -249,6 +264,8 @@ class TransactionIngestionCoordinator @Inject constructor(
         status = RawSmsParseStatus.DUPLICATE,
         error = "Duplicate key constraint",
         transactionId = null,
+        parserVersion = draft.parserVersion,
+        confidenceLabel = "DUPLICATE",
       )
       return IngestOutcome.Duplicate("Duplicate transaction")
     }
@@ -270,11 +287,19 @@ class TransactionIngestionCoordinator @Inject constructor(
       } else {
         RawSmsParseStatus.PARSED
       }
+    val smsNote =
+      when {
+        hasDiscrepancy -> "Balance sanity check mismatch"
+        finalConfidence == ParseConfidence.LOW -> draft.parseNotes ?: "Low-confidence parse quarantined for review"
+        else -> null
+      }
     transactionRepository.updateRawSmsOutcome(
       rawSmsId = rawSmsId,
       status = smsStatus,
-      error = if (hasDiscrepancy) "Balance sanity check mismatch" else null,
+      error = smsNote,
       transactionId = insertedId,
+      parserVersion = draft.parserVersion,
+      confidenceLabel = finalConfidence.name,
     )
 
     budgetAlertEvaluator.evaluateForTimestamp(draft.timestamp)
@@ -291,10 +316,10 @@ class TransactionIngestionCoordinator @Inject constructor(
         billerName = draft.billerName,
         accountName = account.displayName,
         categoryName = resolvedCategoryName,
-        isExcludedFromTotals = excludedFromTotals,
+        isExcludedFromTotals = holdOutOfTotals,
       )
 
-    SecureLogger.d("Ingest", "Imported ${draft.senderType} transaction (confidence=$finalConfidence)")
+    SecureLogger.d("Ingest", "Imported ${draft.senderType} v${draft.parserVersion} (confidence=$finalConfidence)")
     return IngestOutcome.Imported(insertedId, finalConfidence, alertInfo)
   }
 
@@ -318,6 +343,7 @@ class TransactionIngestionCoordinator @Inject constructor(
       cbeParser.canHandle(sender, normalizedBody, config.cbeSenders) -> cbeParser
       boaParser.canHandle(sender, normalizedBody, config.boaSenders) -> boaParser
       telebirrParser.canHandle(sender, normalizedBody, config.telebirrSenders) -> telebirrParser
+      ethiopianBankParser.canHandle(sender, normalizedBody, emptySet()) -> ethiopianBankParser
       genericBankParser.canHandle(sender, normalizedBody, emptySet()) -> genericBankParser
       else -> null
     }

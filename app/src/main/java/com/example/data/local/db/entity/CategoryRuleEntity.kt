@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.domain.model.CategoryRule
 import com.example.domain.model.RuleMatchType
+import com.example.domain.model.SyncIds
 
 @Entity(
   tableName = "category_rules",
@@ -20,6 +21,7 @@ import com.example.domain.model.RuleMatchType
   indices = [
     Index(value = ["categoryId"]),
     Index(value = ["priority"]),
+    Index(value = ["syncId"]),
   ],
 )
 data class CategoryRuleEntity(
@@ -30,6 +32,10 @@ data class CategoryRuleEntity(
   val priority: Int = 100,
   val isUserLearned: Boolean = false,
   val isEnabled: Boolean = true,
+  val syncId: String = SyncIds.ruleSyncId(matchType, pattern),
+  val clientUpdatedAtMillis: Long = System.currentTimeMillis(),
+  val deletedAtMillis: Long? = null,
+  val syncPending: Boolean = true,
 ) {
   fun toDomain(): CategoryRule =
     CategoryRule(
@@ -40,6 +46,10 @@ data class CategoryRuleEntity(
       priority = priority,
       isUserLearned = isUserLearned,
       isEnabled = isEnabled,
+      syncId = syncId.ifBlank { SyncIds.ruleSyncId(matchType, pattern) },
+      clientUpdatedAtMillis = clientUpdatedAtMillis,
+      deletedAtMillis = deletedAtMillis,
+      syncPending = syncPending,
     )
 
   companion object {
@@ -52,6 +62,10 @@ data class CategoryRuleEntity(
         priority = rule.priority,
         isUserLearned = rule.isUserLearned,
         isEnabled = rule.isEnabled,
+        syncId = rule.syncId.ifBlank { SyncIds.ruleSyncId(rule.matchType, rule.pattern) },
+        clientUpdatedAtMillis = rule.clientUpdatedAtMillis,
+        deletedAtMillis = rule.deletedAtMillis,
+        syncPending = rule.syncPending,
       )
   }
 }

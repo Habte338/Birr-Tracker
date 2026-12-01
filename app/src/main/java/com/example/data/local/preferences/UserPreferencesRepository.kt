@@ -15,8 +15,11 @@ import com.example.core.security.AppThemeMode
 import com.example.core.security.NotificationSettingsConfig
 import com.example.core.security.PinHashManager
 import com.example.core.security.SecuritySettingsConfig
+import com.example.domain.model.CalendarMode
+import com.example.domain.model.Money
 import com.example.domain.model.SenderConfiguration
 import com.example.domain.model.UserIdentityConfig
+import java.math.BigDecimal
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -92,6 +95,87 @@ class UserPreferencesRepository @Inject constructor(
       )
     }
 
+  val onboardingCompleted: Flow<Boolean> =
+    dataStore.data.map { prefs -> prefs[KEY_ONBOARDING_COMPLETED] ?: false }
+
+  val calendarMode: Flow<CalendarMode> =
+    dataStore.data.map { prefs ->
+      val raw = prefs[KEY_CALENDAR_MODE]
+      CalendarMode.entries.firstOrNull { it.name == raw } ?: CalendarMode.GREGORIAN
+    }
+
+  val usdExchangeRateToEtb: Flow<BigDecimal> =
+    dataStore.data.map { prefs ->
+      prefs[KEY_USD_RATE_ETB]?.toBigDecimalOrNull()?.takeIf { it > BigDecimal.ZERO }
+        ?: Money.DEFAULT_USD_RATE_ETB
+    }
+
+  val recentCashCategoryIds: Flow<List<Long>> =
+    dataStore.data.map { prefs ->
+      prefs[KEY_RECENT_CASH_CAT_IDS]
+        ?.split(',')
+        ?.mapNotNull { it.trim().toLongOrNull() }
+        ?: emptyList()
+    }
+
+  val aiPrivacyOptOutProviders: Flow<Set<AiProvider>> =
+    dataStore.data.map { prefs ->
+      prefs[KEY_AI_OPT_OUT_PROVIDERS]
+        ?.mapNotNull { AiProvider.fromStorageKey(it) }
+        ?.toSet()
+        ?: emptySet()
+    }
+
+  val quickAddNotificationEnabled: Flow<Boolean> =
+    dataStore.data.map { prefs -> prefs[KEY_QUICK_ADD_NOTIFICATION] ?: false }
+
+  val prefsUpdatedAtMillis: Flow<Long> =
+    dataStore.data.map { prefs -> prefs[KEY_PREFS_UPDATED_AT_MS] ?: 0L }
+
+  val lastCloudSyncAtMillis: Flow<Long> =
+    dataStore.data.map { prefs -> prefs[KEY_LAST_CLOUD_SYNC_AT_MS] ?: 0L }
+
+  suspend fun setOnboardingCompleted(completed: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_ONBOARDING_COMPLETED] = completed }
+  }
+
+  suspend fun setCalendarMode(mode: CalendarMode) {
+    dataStore.edit { prefs -> prefs[KEY_CALENDAR_MODE] = mode.name }
+  }
+
+  suspend fun setUsdExchangeRateToEtb(rate: BigDecimal) {
+    if (rate <= BigDecimal.ZERO) return
+    dataStore.edit { prefs -> prefs[KEY_USD_RATE_ETB] = Money.normalizeScale(rate).toPlainString() }
+  }
+
+  suspend fun recordRecentCashCategory(categoryId: Long) {
+    dataStore.edit { prefs ->
+      val current =
+        prefs[KEY_RECENT_CASH_CAT_IDS]
+          ?.split(',')
+          ?.mapNotNull { it.trim().toLongOrNull() }
+          ?: emptyList()
+      val updated = (listOf(categoryId) + current.filterNot { it == categoryId }).take(12)
+      prefs[KEY_RECENT_CASH_CAT_IDS] = updated.joinToString(",")
+    }
+  }
+
+  suspend fun setAiPrivacyOptOut(provider: AiProvider, optedOut: Boolean) {
+    dataStore.edit { prefs ->
+      val current =
+        prefs[KEY_AI_OPT_OUT_PROVIDERS]
+          ?.mapNotNull { AiProvider.fromStorageKey(it) }
+          ?.toMutableSet()
+          ?: mutableSetOf()
+      if (optedOut) current.add(provider) else current.remove(provider)
+      prefs[KEY_AI_OPT_OUT_PROVIDERS] = current.map { it.storageKey }.toSet()
+    }
+  }
+
+  suspend fun setQuickAddNotificationEnabled(enabled: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_QUICK_ADD_NOTIFICATION] = enabled }
+  }
+
   suspend fun updateSenderIds(
     telebirrSenders: Set<String>,
     boaSenders: Set<String>,
@@ -101,6 +185,7 @@ class UserPreferencesRepository @Inject constructor(
       prefs[KEY_TELEBIRR_SENDERS] = telebirrSenders.filter { it.isNotBlank() }.map { it.trim() }.toSet()
       prefs[KEY_BOA_SENDERS] = boaSenders.filter { it.isNotBlank() }.map { it.trim() }.toSet()
       prefs[KEY_CBE_SENDERS] = cbeSenders.filter { it.isNotBlank() }.map { it.trim() }.toSet()
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
     }
   }
 
@@ -110,6 +195,7 @@ class UserPreferencesRepository @Inject constructor(
     dataStore.edit { prefs ->
       val current = prefs[KEY_OWN_PHONES] ?: emptySet()
       prefs[KEY_OWN_PHONES] = current + normalized
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
     }
   }
 
@@ -117,6 +203,7 @@ class UserPreferencesRepository @Inject constructor(
     dataStore.edit { prefs ->
       val current = prefs[KEY_OWN_PHONES] ?: emptySet()
       prefs[KEY_OWN_PHONES] = current - phone
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
     }
   }
 
@@ -126,6 +213,7 @@ class UserPreferencesRepository @Inject constructor(
     dataStore.edit { prefs ->
       val current = prefs[KEY_OWN_NAMES] ?: emptySet()
       prefs[KEY_OWN_NAMES] = current + normalized
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
     }
   }
 
@@ -133,6 +221,7 @@ class UserPreferencesRepository @Inject constructor(
     dataStore.edit { prefs ->
       val current = prefs[KEY_OWN_NAMES] ?: emptySet()
       prefs[KEY_OWN_NAMES] = current - name
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
     }
   }
 
@@ -190,6 +279,7 @@ class UserPreferencesRepository @Inject constructor(
       prefs[KEY_BALANCE_MASKED] = masked
       prefs.remove(KEY_MASKED_BALANCE_KEYS)
       prefs.remove(KEY_REVEALED_BALANCE_KEYS)
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
     }
   }
 
@@ -207,43 +297,112 @@ class UserPreferencesRepository @Inject constructor(
         prefs[KEY_MASKED_BALANCE_KEYS] =
           if (cleanKey in maskedSet) maskedSet - cleanKey else maskedSet + cleanKey
       }
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
     }
   }
 
   suspend fun setThemeMode(mode: AppThemeMode) {
-    dataStore.edit { prefs -> prefs[KEY_THEME_MODE] = mode.storageKey }
+    dataStore.edit { prefs ->
+      prefs[KEY_THEME_MODE] = mode.storageKey
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+    }
   }
 
   suspend fun setAppLanguage(language: AppLanguage) {
-    dataStore.edit { prefs -> prefs[KEY_APP_LANGUAGE] = language.storageKey }
+    dataStore.edit { prefs ->
+      prefs[KEY_APP_LANGUAGE] = language.storageKey
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+    }
   }
 
   suspend fun setAutoScanOnOpenEnabled(enabled: Boolean) {
-    dataStore.edit { prefs -> prefs[KEY_AUTO_SCAN_ON_OPEN] = enabled }
+    dataStore.edit { prefs ->
+      prefs[KEY_AUTO_SCAN_ON_OPEN] = enabled
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+    }
   }
 
   suspend fun setTransactionAlertsEnabled(enabled: Boolean) {
-    dataStore.edit { prefs -> prefs[KEY_TX_ALERTS_ENABLED] = enabled }
+    dataStore.edit { prefs ->
+      prefs[KEY_TX_ALERTS_ENABLED] = enabled
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+    }
   }
 
   suspend fun setDailySummaryEnabled(enabled: Boolean) {
-    dataStore.edit { prefs -> prefs[KEY_DAILY_SUMMARY_ENABLED] = enabled }
+    dataStore.edit { prefs ->
+      prefs[KEY_DAILY_SUMMARY_ENABLED] = enabled
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+    }
   }
 
   suspend fun setWeeklySummaryEnabled(enabled: Boolean) {
-    dataStore.edit { prefs -> prefs[KEY_WEEKLY_SUMMARY_ENABLED] = enabled }
+    dataStore.edit { prefs ->
+      prefs[KEY_WEEKLY_SUMMARY_ENABLED] = enabled
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+    }
   }
 
   suspend fun setMonthlySummaryEnabled(enabled: Boolean) {
-    dataStore.edit { prefs -> prefs[KEY_MONTHLY_SUMMARY_ENABLED] = enabled }
+    dataStore.edit { prefs ->
+      prefs[KEY_MONTHLY_SUMMARY_ENABLED] = enabled
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+    }
   }
 
   suspend fun setWeeklyLoanRemindersEnabled(enabled: Boolean) {
-    dataStore.edit { prefs -> prefs[KEY_WEEKLY_LOAN_REMINDERS_ENABLED] = enabled }
+    dataStore.edit { prefs ->
+      prefs[KEY_WEEKLY_LOAN_REMINDERS_ENABLED] = enabled
+      prefs[KEY_PREFS_UPDATED_AT_MS] = System.currentTimeMillis()
+    }
   }
 
   suspend fun setLastAutoScanAtMillis(timestampMillis: Long) {
     dataStore.edit { prefs -> prefs[KEY_LAST_AUTO_SCAN_MS] = timestampMillis }
+  }
+
+  suspend fun setLastCloudSyncAtMillis(timestampMillis: Long) {
+    dataStore.edit { prefs -> prefs[KEY_LAST_CLOUD_SYNC_AT_MS] = timestampMillis }
+  }
+
+  suspend fun applyCloudPreferencesSnapshot(
+    telebirrSenders: Set<String>,
+    boaSenders: Set<String>,
+    cbeSenders: Set<String>,
+    ownPhoneNumbers: Set<String>,
+    ownNameAliases: Set<String>,
+    themeModeKey: String,
+    appLanguageKey: String,
+    balanceMasked: Boolean,
+    maskedBalanceKeys: Set<String>,
+    revealedBalanceKeys: Set<String>,
+    autoScanOnOpenEnabled: Boolean,
+    transactionAlertsEnabled: Boolean,
+    dailySummaryEnabled: Boolean,
+    weeklySummaryEnabled: Boolean,
+    monthlySummaryEnabled: Boolean,
+    weeklyLoanRemindersEnabled: Boolean,
+    clientUpdatedAtMillis: Long,
+  ) {
+    dataStore.edit { prefs ->
+      if (telebirrSenders.isNotEmpty()) prefs[KEY_TELEBIRR_SENDERS] = telebirrSenders
+      if (boaSenders.isNotEmpty()) prefs[KEY_BOA_SENDERS] = boaSenders
+      if (cbeSenders.isNotEmpty()) prefs[KEY_CBE_SENDERS] = cbeSenders
+      prefs[KEY_OWN_PHONES] = ownPhoneNumbers
+      prefs[KEY_OWN_NAMES] = ownNameAliases
+      prefs[KEY_THEME_MODE] = AppThemeMode.fromStorageKey(themeModeKey).storageKey
+      prefs[KEY_APP_LANGUAGE] = AppLanguage.fromStorageKey(appLanguageKey).storageKey
+      prefs[KEY_BALANCE_MASKED] = balanceMasked
+      prefs[KEY_MASKED_BALANCE_KEYS] = maskedBalanceKeys
+      prefs[KEY_REVEALED_BALANCE_KEYS] = revealedBalanceKeys
+      prefs[KEY_AUTO_SCAN_ON_OPEN] = autoScanOnOpenEnabled
+      prefs[KEY_TX_ALERTS_ENABLED] = transactionAlertsEnabled
+      prefs[KEY_DAILY_SUMMARY_ENABLED] = dailySummaryEnabled
+      prefs[KEY_WEEKLY_SUMMARY_ENABLED] = weeklySummaryEnabled
+      prefs[KEY_MONTHLY_SUMMARY_ENABLED] = monthlySummaryEnabled
+      prefs[KEY_WEEKLY_LOAN_REMINDERS_ENABLED] = weeklyLoanRemindersEnabled
+      prefs[KEY_PREFS_UPDATED_AT_MS] = clientUpdatedAtMillis
+    }
   }
 
   suspend fun setAiProviderEnabled(provider: AiProvider, enabled: Boolean) {
@@ -305,7 +464,15 @@ class UserPreferencesRepository @Inject constructor(
     val KEY_MONTHLY_SUMMARY_ENABLED = booleanPreferencesKey("monthly_summary_enabled")
     val KEY_WEEKLY_LOAN_REMINDERS_ENABLED = booleanPreferencesKey("weekly_loan_reminders_enabled")
     val KEY_LAST_AUTO_SCAN_MS = longPreferencesKey("last_auto_scan_at_millis")
+    val KEY_PREFS_UPDATED_AT_MS = longPreferencesKey("cloud_prefs_updated_at_millis")
+    val KEY_LAST_CLOUD_SYNC_AT_MS = longPreferencesKey("last_cloud_sync_at_millis")
     val KEY_AI_PROVIDER_ORDER = stringPreferencesKey("ai_provider_order")
     val KEY_AI_ENABLED_PROVIDERS = stringSetPreferencesKey("ai_enabled_providers")
+    val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+    val KEY_CALENDAR_MODE = stringPreferencesKey("calendar_mode")
+    val KEY_USD_RATE_ETB = stringPreferencesKey("usd_rate_etb")
+    val KEY_RECENT_CASH_CAT_IDS = stringPreferencesKey("recent_cash_category_ids")
+    val KEY_AI_OPT_OUT_PROVIDERS = stringSetPreferencesKey("ai_opt_out_providers")
+    val KEY_QUICK_ADD_NOTIFICATION = booleanPreferencesKey("quick_add_notification_enabled")
   }
 }

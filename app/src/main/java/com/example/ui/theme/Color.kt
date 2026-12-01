@@ -70,3 +70,11 @@ val SemanticBorrowed = Color(0xFFC2410C)
 val SemanticBorrowedBg = Color(0xFFFFEFE6)
 val SemanticCash = Color(0xFFB45309)
 val SemanticCashBg = Color(0xFFFEF3C7)
+
+// Subtle Ethiopian-inspired accents & budget ring thresholds
+val EthiopianMossAccent = Color(0xFF1F7A54)
+val EthiopianGoldAccent = Color(0xFFD99B26)
+val BudgetRingSafe = Color(0xFF059669)
+val BudgetRingWarning = Color(0xFFD97706)
+val BudgetRingExceeded = Color(0xFFE11D48)
+

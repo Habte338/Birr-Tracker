@@ -13,6 +13,9 @@ interface RawSmsDao {
   @Query("SELECT * FROM raw_sms_records ORDER BY receivedAt DESC")
   fun observeAll(): Flow<List<RawSmsRecordEntity>>
 
+  @Query("SELECT * FROM raw_sms_records ORDER BY id ASC")
+  suspend fun getAllRecords(): List<RawSmsRecordEntity>
+
   @Query(
     """
     SELECT * FROM raw_sms_records
@@ -39,7 +42,9 @@ interface RawSmsDao {
     UPDATE raw_sms_records
     SET parseStatus = :status,
         parseError = :error,
-        parsedTransactionId = :transactionId
+        parsedTransactionId = :transactionId,
+        parserVersion = :parserVersion,
+        confidenceLabel = :confidenceLabel
     WHERE id = :id
     """
   )
@@ -48,5 +53,7 @@ interface RawSmsDao {
     status: RawSmsParseStatus,
     error: String?,
     transactionId: Long?,
+    parserVersion: Int = 1,
+    confidenceLabel: String? = null,
   )
 }

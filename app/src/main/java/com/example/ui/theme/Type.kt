@@ -15,6 +15,13 @@ val PlusJakartaSansFamily = FontFamily(
   Font(R.font.plus_jakarta_sans, FontWeight.Bold),
 )
 
+val NotoSansEthiopicFamily = FontFamily(
+  Font(R.font.noto_sans_ethiopic, FontWeight.Normal),
+  Font(R.font.noto_sans_ethiopic, FontWeight.Medium),
+  Font(R.font.noto_sans_ethiopic, FontWeight.SemiBold),
+  Font(R.font.noto_sans_ethiopic, FontWeight.Bold),
+)
+
 val JetBrainsMonoFamily = FontFamily(
   Font(R.font.jetbrains_mono, FontWeight.Normal),
   Font(R.font.jetbrains_mono, FontWeight.Medium),
@@ -22,89 +29,91 @@ val JetBrainsMonoFamily = FontFamily(
   Font(R.font.jetbrains_mono, FontWeight.Bold),
 )
 
-val BirrTypography =
-  Typography(
+fun birrTypography(isAmharic: Boolean = false): Typography {
+  val bodyFamily = if (isAmharic) NotoSansEthiopicFamily else PlusJakartaSansFamily
+  val extraLineHeight = if (isAmharic) 4 else 0
+  return Typography(
     displaySmall =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
-        lineHeight = 38.sp,
+        lineHeight = (38 + extraLineHeight).sp,
         letterSpacing = (-0.6).sp,
       ),
     headlineLarge =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 28.sp,
-        lineHeight = 34.sp,
+        lineHeight = (34 + extraLineHeight).sp,
         letterSpacing = (-0.5).sp,
       ),
     headlineMedium =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
-        lineHeight = 30.sp,
+        lineHeight = (30 + extraLineHeight).sp,
         letterSpacing = (-0.4).sp,
       ),
     headlineSmall =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 21.sp,
-        lineHeight = 27.sp,
+        lineHeight = (27 + extraLineHeight).sp,
         letterSpacing = (-0.25).sp,
       ),
     titleLarge =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 19.sp,
-        lineHeight = 25.sp,
+        lineHeight = (25 + extraLineHeight).sp,
         letterSpacing = (-0.2).sp,
       ),
     titleMedium =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        lineHeight = 22.sp,
+        lineHeight = (22 + extraLineHeight).sp,
       ),
     titleSmall =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = (20 + extraLineHeight).sp,
       ),
     bodyLarge =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
-        lineHeight = 22.sp,
+        lineHeight = (22 + extraLineHeight).sp,
       ),
     bodyMedium =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = (20 + extraLineHeight).sp,
       ),
     bodySmall =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 17.sp,
+        lineHeight = (17 + extraLineHeight).sp,
       ),
     labelLarge =
       TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = bodyFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
-        lineHeight = 18.sp,
+        lineHeight = (18 + extraLineHeight).sp,
         letterSpacing = 0.1.sp,
       ),
     labelMedium =
@@ -124,3 +133,6 @@ val BirrTypography =
         letterSpacing = 0.25.sp,
       ),
   )
+}
+
+val BirrTypography: Typography = birrTypography(isAmharic = false)

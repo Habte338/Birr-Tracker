@@ -17,7 +17,7 @@ enum class AiProvider(
   GEMINI(
     storageKey = "gemini",
     displayName = "Gemini",
-    defaultModel = "gemini-3.8-flash",
+    defaultModel = "gemini-3.5-flash-lite",
     keyHint = "Optional AIza... key (free Firebase AI tier works without a key)",
   ),
   OPENAI(
@@ -40,7 +40,7 @@ enum class AiProvider(
   );
 
   companion object {
-    const val GEMINI_FIREBASE_FREE_MODEL = "gemini-3.8-flash"
+    const val GEMINI_FIREBASE_FREE_MODEL = "gemini-3.5-flash-lite"
     const val GEMINI_FIREBASE_FREE_LITE_MODEL = "gemini-3.5-flash-lite"
     const val GEMINI_DIRECT_FREE_MODEL = "gemini-3.5-flash-lite"
 

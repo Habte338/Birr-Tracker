@@ -14,6 +14,7 @@ import java.util.Locale
 class TelebirrParser : TransactionParser {
 
   override val senderType: SenderType = SenderType.TELEBIRR
+  override val parserVersion: Int = 2
 
   override fun canHandle(
     sender: String,
@@ -84,6 +85,7 @@ class TelebirrParser : TransactionParser {
           receiptUrl = receiptUrl,
           rawSender = sender,
           parseConfidence = confidence,
+          parserVersion = parserVersion,
           needsReview = confidence == ParseConfidence.LOW,
           isExplicitInternalTransfer = isSelf,
           suggestedOwnName = suggestedOwnName,
@@ -120,6 +122,7 @@ class TelebirrParser : TransactionParser {
           receiptUrl = receiptUrl,
           rawSender = sender,
           parseConfidence = confidence,
+          parserVersion = parserVersion,
           needsReview = !isSelf,
           isExplicitInternalTransfer = isSelf,
           suggestedOwnName = suggestedOwnName,
@@ -158,6 +161,7 @@ class TelebirrParser : TransactionParser {
           isForSomeoneElse = isForSomeoneElse,
           rawSender = sender,
           parseConfidence = confidence,
+          parserVersion = parserVersion,
           needsReview = isForSomeoneElse,
           suggestedOwnName = suggestedOwnName,
         )
@@ -193,6 +197,7 @@ class TelebirrParser : TransactionParser {
           billReference = billReference,
           rawSender = sender,
           parseConfidence = confidence,
+          parserVersion = parserVersion,
           needsReview = false,
           suggestedOwnName = suggestedOwnName,
         )
@@ -225,6 +230,7 @@ class TelebirrParser : TransactionParser {
           billerName = billerName,
           rawSender = sender,
           parseConfidence = if (referenceId != null) ParseConfidence.HIGH else ParseConfidence.MEDIUM,
+          parserVersion = parserVersion,
           needsReview = false,
           suggestedOwnName = suggestedOwnName,
         )
@@ -259,6 +265,7 @@ class TelebirrParser : TransactionParser {
           receiptUrl = receiptUrl,
           rawSender = sender,
           parseConfidence = if (referenceId != null) ParseConfidence.HIGH else ParseConfidence.MEDIUM,
+          parserVersion = parserVersion,
           needsReview = !isCredit,
           suggestedOwnName = suggestedOwnName,
         )

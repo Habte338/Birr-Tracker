@@ -35,23 +35,68 @@ service cloud.firestore {
       return val is string && val.size() >= 1 && val.size() <= 30;
     }
 
+    function isValidSyncMillis(val) {
+      return val is int && val >= 0;
+    }
+
+    function isValidOptionalDeletedMillis(data) {
+      return !('deletedAtMillis' in data) || (data.deletedAtMillis is int && data.deletedAtMillis >= 0);
+    }
+
+    function isValidCloudCategory(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.syncId is string && data.syncId.size() >= 1 && data.syncId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+             data.colorHex is int &&
+             data.isSystem is bool &&
+             data.isInternalTransfer is bool &&
+             data.isCustom is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             isValidSyncMillis(data.clientUpdatedAtMillis) &&
+             isValidOptionalDeletedMillis(data) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCloudRule(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.syncId is string && data.syncId.size() >= 1 && data.syncId.size() <= 128 &&
+             data.pattern is string && data.pattern.size() >= 1 && data.pattern.size() <= 120 &&
+             data.matchType in ['KEYWORD', 'COUNTERPARTY_EXACT', 'BILLER', 'SENDER'] &&
+             data.categorySyncId is string && data.categorySyncId.size() >= 1 && data.categorySyncId.size() <= 128 &&
+             data.priority is int && data.priority >= 0 && data.priority <= 10000 &&
+             data.isUserLearned is bool &&
+             data.isEnabled is bool &&
+             isValidSyncMillis(data.clientUpdatedAtMillis) &&
+             isValidOptionalDeletedMillis(data) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
     function isValidCloudAccount(data, userId) {
       return data.userId is string && data.userId == userId &&
+             data.syncId is string && data.syncId.size() >= 1 && data.syncId.size() <= 128 &&
              data.accountKey is string && data.accountKey.size() >= 1 && data.accountKey.size() <= 80 &&
              data.senderType in ['TELEBIRR', 'BOA', 'CBE', 'CUSTOM'] &&
              (!('maskedNumber' in data) || (data.maskedNumber is string && data.maskedNumber.size() <= 40)) &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
              (!('currentBalance' in data) || isValidDecimalText(data.currentBalance)) &&
+             (!('lastBalanceUpdatedAtMillis' in data) || (data.lastBalanceUpdatedAtMillis is int && data.lastBalanceUpdatedAtMillis >= 0)) &&
              data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8 &&
              data.balanceDiscrepancy is bool &&
              data.archived is bool &&
+             isValidSyncMillis(data.clientUpdatedAtMillis) &&
+             isValidOptionalDeletedMillis(data) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
 
     function isValidCloudTransaction(data, userId) {
       return data.userId is string && data.userId == userId &&
+             data.syncId is string && data.syncId.size() >= 1 && data.syncId.size() <= 128 &&
              data.accountKey is string && data.accountKey.size() >= 1 && data.accountKey.size() <= 80 &&
+             (!('categorySyncId' in data) || (data.categorySyncId is string && data.categorySyncId.size() <= 128)) &&
              (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 60)) &&
              isValidDecimalText(data.amount) &&
              isValidDecimalText(data.fee) &&
@@ -72,8 +117,137 @@ service cloud.firestore {
              data.needsReview is bool &&
              data.excludedFromTotals is bool &&
              data.forSomeoneElse is bool &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('receiptUrl' in data) || (data.receiptUrl is string && data.receiptUrl.size() <= 500)) &&
+             (!('packageName' in data) || (data.packageName is string && data.packageName.size() <= 120)) &&
+             (!('beneficiaryPhone' in data) || (data.beneficiaryPhone is string && data.beneficiaryPhone.size() <= 40)) &&
+             (!('billerName' in data) || (data.billerName is string && data.billerName.size() <= 120)) &&
+             (!('billReference' in data) || (data.billReference is string && data.billReference.size() <= 80)) &&
+             (!('linkedTransferGroupId' in data) || (data.linkedTransferGroupId is string && data.linkedTransferGroupId.size() <= 120)) &&
+             data.isTransferConfirmed is bool &&
+             isValidSyncMillis(data.clientUpdatedAtMillis) &&
+             isValidOptionalDeletedMillis(data) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCloudBudget(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.syncId is string && data.syncId.size() >= 1 && data.syncId.size() <= 128 &&
+             data.categorySyncId is string && data.categorySyncId.size() >= 1 && data.categorySyncId.size() <= 128 &&
+             data.yearMonth is string && data.yearMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+             isValidDecimalText(data.monthlyLimit) &&
+             data.alert80Triggered is bool &&
+             data.alert100Triggered is bool &&
+             isValidSyncMillis(data.clientUpdatedAtMillis) &&
+             isValidOptionalDeletedMillis(data) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCloudLoan(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.syncId is string && data.syncId.size() >= 1 && data.syncId.size() <= 128 &&
+             data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 80 &&
+             isValidDecimalText(data.amount) &&
+             data.direction in ['LENT', 'BORROWED'] &&
+             data.loanDateMillis is int && data.loanDateMillis >= 0 &&
+             (!('dueDateMillis' in data) || (data.dueDateMillis is int && data.dueDateMillis >= 0)) &&
+             data.isPaid is bool &&
+             (!('paidAtMillis' in data) || (data.paidAtMillis is int && data.paidAtMillis >= 0)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.createdAtMillis is int && data.createdAtMillis >= 0 &&
+             isValidSyncMillis(data.clientUpdatedAtMillis) &&
+             isValidOptionalDeletedMillis(data) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProfilePreferences(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.telebirrSenders is list && data.telebirrSenders.size() <= 25 &&
+             data.boaSenders is list && data.boaSenders.size() <= 25 &&
+             data.cbeSenders is list && data.cbeSenders.size() <= 25 &&
+             data.ownPhoneNumbers is list && data.ownPhoneNumbers.size() <= 25 &&
+             data.ownNameAliases is list && data.ownNameAliases.size() <= 25 &&
+             data.themeMode in ['system', 'light', 'dark'] &&
+             data.appLanguage in ['system', 'en', 'am'] &&
+             data.balanceMasked is bool &&
+             data.maskedBalanceKeys is list && data.maskedBalanceKeys.size() <= 100 &&
+             data.revealedBalanceKeys is list && data.revealedBalanceKeys.size() <= 100 &&
+             data.autoScanOnOpenEnabled is bool &&
+             data.transactionAlertsEnabled is bool &&
+             data.dailySummaryEnabled is bool &&
+             data.weeklySummaryEnabled is bool &&
+             data.monthlySummaryEnabled is bool &&
+             data.weeklyLoanRemindersEnabled is bool &&
+             isValidSyncMillis(data.clientUpdatedAtMillis) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId}/categories/{categoryId} {
+      allow get: if isOwner(userId) && isValidId(categoryId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(categoryId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'syncId', 'name', 'iconKey', 'colorHex', 'isSystem',
+                         'isInternalTransfer', 'isCustom', 'sortOrder', 'clientUpdatedAtMillis',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'syncId', 'name', 'iconKey', 'colorHex', 'isSystem',
+                         'isInternalTransfer', 'isCustom', 'sortOrder', 'clientUpdatedAtMillis',
+                         'deletedAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCloudCategory(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(categoryId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().syncId == existing().syncId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCloudCategory(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'iconKey', 'colorHex', 'sortOrder',
+                         'clientUpdatedAtMillis', 'deletedAtMillis', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(categoryId);
+    }
+
+    match /users/{userId}/rules/{ruleId} {
+      allow get: if isOwner(userId) && isValidId(ruleId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(ruleId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'syncId', 'pattern', 'matchType', 'categorySyncId',
+                         'priority', 'isUserLearned', 'isEnabled', 'clientUpdatedAtMillis',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'syncId', 'pattern', 'matchType', 'categorySyncId',
+                         'priority', 'isUserLearned', 'isEnabled', 'clientUpdatedAtMillis',
+                         'deletedAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCloudRule(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(ruleId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().syncId == existing().syncId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCloudRule(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'pattern', 'categorySyncId', 'priority', 'isUserLearned', 'isEnabled',
+                         'clientUpdatedAtMillis', 'deletedAtMillis', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(ruleId);
     }
 
     match /users/{userId}/accounts/{accountId} {
@@ -83,13 +257,15 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(accountId) &&
                        incoming().keys().hasAll([
-                         'userId', 'accountKey', 'senderType', 'displayName',
-                         'currency', 'balanceDiscrepancy', 'archived', 'createdAt', 'updatedAt'
+                         'userId', 'syncId', 'accountKey', 'senderType', 'displayName',
+                         'currency', 'balanceDiscrepancy', 'archived', 'clientUpdatedAtMillis',
+                         'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'userId', 'accountKey', 'senderType', 'maskedNumber', 'displayName',
-                         'currentBalance', 'currency', 'balanceDiscrepancy', 'archived',
-                         'createdAt', 'updatedAt'
+                         'userId', 'syncId', 'accountKey', 'senderType', 'maskedNumber',
+                         'displayName', 'currentBalance', 'lastBalanceUpdatedAtMillis',
+                         'currency', 'balanceDiscrepancy', 'archived', 'clientUpdatedAtMillis',
+                         'deletedAtMillis', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidCloudAccount(incoming(), userId);
 
@@ -98,9 +274,12 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().accountKey == existing().accountKey &&
                        incoming().createdAt == existing().createdAt &&
+                       (!('syncId' in existing()) || incoming().syncId == existing().syncId) &&
                        isValidCloudAccount(incoming(), userId) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'displayName', 'currentBalance', 'balanceDiscrepancy', 'archived', 'updatedAt'
+                         'syncId', 'displayName', 'currentBalance', 'lastBalanceUpdatedAtMillis',
+                         'balanceDiscrepancy', 'archived', 'clientUpdatedAtMillis',
+                         'deletedAtMillis', 'updatedAt'
                        ]);
 
       allow delete: if isOwner(userId) && isValidId(accountId);
@@ -113,17 +292,21 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(transactionId) &&
                        incoming().keys().hasAll([
-                         'userId', 'accountKey', 'amount', 'fee', 'vatOnFee', 'otherCharges',
-                         'totalDebited', 'currency', 'type', 'subtype', 'source', 'dedupeHash',
-                         'occurredAtMillis', 'rawSender', 'parseConfidence', 'needsReview',
-                         'excludedFromTotals', 'forSomeoneElse', 'createdAt', 'updatedAt'
+                         'userId', 'syncId', 'accountKey', 'amount', 'fee', 'vatOnFee',
+                         'otherCharges', 'totalDebited', 'currency', 'type', 'subtype', 'source',
+                         'dedupeHash', 'occurredAtMillis', 'rawSender', 'parseConfidence',
+                         'needsReview', 'excludedFromTotals', 'forSomeoneElse',
+                         'isTransferConfirmed', 'clientUpdatedAtMillis', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'userId', 'accountKey', 'categoryName', 'amount', 'fee', 'vatOnFee',
-                         'otherCharges', 'totalDebited', 'currency', 'type', 'subtype', 'source',
-                         'balanceAfter', 'counterpartyName', 'referenceId', 'dedupeHash',
-                         'occurredAtMillis', 'rawSender', 'parseConfidence', 'needsReview',
-                         'excludedFromTotals', 'forSomeoneElse', 'createdAt', 'updatedAt'
+                         'userId', 'syncId', 'accountKey', 'categorySyncId', 'categoryName',
+                         'amount', 'fee', 'vatOnFee', 'otherCharges', 'totalDebited', 'currency',
+                         'type', 'subtype', 'source', 'balanceAfter', 'counterpartyName',
+                         'referenceId', 'dedupeHash', 'occurredAtMillis', 'rawSender',
+                         'parseConfidence', 'needsReview', 'excludedFromTotals', 'forSomeoneElse',
+                         'notes', 'receiptUrl', 'packageName', 'beneficiaryPhone', 'billerName',
+                         'billReference', 'linkedTransferGroupId', 'isTransferConfirmed',
+                         'clientUpdatedAtMillis', 'deletedAtMillis', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidCloudTransaction(incoming(), userId);
 
@@ -132,12 +315,124 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().dedupeHash == existing().dedupeHash &&
                        incoming().createdAt == existing().createdAt &&
+                       (!('syncId' in existing()) || incoming().syncId == existing().syncId) &&
                        isValidCloudTransaction(incoming(), userId) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'categoryName', 'type', 'needsReview', 'excludedFromTotals', 'updatedAt'
+                         'syncId', 'categorySyncId', 'categoryName', 'type', 'needsReview',
+                         'excludedFromTotals', 'notes', 'linkedTransferGroupId',
+                         'isTransferConfirmed', 'clientUpdatedAtMillis', 'deletedAtMillis', 'updatedAt'
                        ]);
 
       allow delete: if isOwner(userId) && isValidId(transactionId);
+    }
+
+    match /users/{userId}/budgets/{budgetId} {
+      allow get: if isOwner(userId) && isValidId(budgetId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(budgetId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'syncId', 'categorySyncId', 'yearMonth', 'monthlyLimit',
+                         'alert80Triggered', 'alert100Triggered', 'clientUpdatedAtMillis',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'syncId', 'categorySyncId', 'yearMonth', 'monthlyLimit',
+                         'alert80Triggered', 'alert100Triggered', 'clientUpdatedAtMillis',
+                         'deletedAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCloudBudget(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(budgetId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().syncId == existing().syncId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCloudBudget(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'monthlyLimit', 'alert80Triggered', 'alert100Triggered',
+                         'clientUpdatedAtMillis', 'deletedAtMillis', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(budgetId);
+    }
+
+    match /users/{userId}/loans/{loanId} {
+      allow get: if isOwner(userId) && isValidId(loanId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(loanId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'syncId', 'personName', 'amount', 'direction',
+                         'loanDateMillis', 'isPaid', 'createdAtMillis', 'clientUpdatedAtMillis',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'syncId', 'personName', 'amount', 'direction',
+                         'loanDateMillis', 'dueDateMillis', 'isPaid', 'paidAtMillis', 'notes',
+                         'createdAtMillis', 'clientUpdatedAtMillis', 'deletedAtMillis',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCloudLoan(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(loanId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().syncId == existing().syncId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidCloudLoan(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'personName', 'amount', 'direction', 'loanDateMillis', 'dueDateMillis',
+                         'isPaid', 'paidAtMillis', 'notes', 'clientUpdatedAtMillis',
+                         'deletedAtMillis', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(loanId);
+    }
+
+    match /users/{userId}/profile/{docId} {
+      allow get: if isOwner(userId) && docId == 'preferences';
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       docId == 'preferences' &&
+                       incoming().keys().hasAll([
+                         'userId', 'telebirrSenders', 'boaSenders', 'cbeSenders',
+                         'ownPhoneNumbers', 'ownNameAliases', 'themeMode', 'appLanguage',
+                         'balanceMasked', 'maskedBalanceKeys', 'revealedBalanceKeys',
+                         'autoScanOnOpenEnabled', 'transactionAlertsEnabled',
+                         'dailySummaryEnabled', 'weeklySummaryEnabled',
+                         'monthlySummaryEnabled', 'weeklyLoanRemindersEnabled',
+                         'clientUpdatedAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'telebirrSenders', 'boaSenders', 'cbeSenders',
+                         'ownPhoneNumbers', 'ownNameAliases', 'themeMode', 'appLanguage',
+                         'balanceMasked', 'maskedBalanceKeys', 'revealedBalanceKeys',
+                         'autoScanOnOpenEnabled', 'transactionAlertsEnabled',
+                         'dailySummaryEnabled', 'weeklySummaryEnabled',
+                         'monthlySummaryEnabled', 'weeklyLoanRemindersEnabled',
+                         'clientUpdatedAtMillis', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidProfilePreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       docId == 'preferences' &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidProfilePreferences(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'telebirrSenders', 'boaSenders', 'cbeSenders', 'ownPhoneNumbers',
+                         'ownNameAliases', 'themeMode', 'appLanguage', 'balanceMasked',
+                         'maskedBalanceKeys', 'revealedBalanceKeys', 'autoScanOnOpenEnabled',
+                         'transactionAlertsEnabled', 'dailySummaryEnabled',
+                         'weeklySummaryEnabled', 'monthlySummaryEnabled',
+                         'weeklyLoanRemindersEnabled', 'clientUpdatedAtMillis', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && docId == 'preferences';
     }
   }
 }

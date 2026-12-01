@@ -12,6 +12,7 @@ import com.example.data.remote.CloudAccount
 import com.example.data.remote.CloudSyncRepository
 import com.example.data.remote.CloudSyncResult
 import com.example.data.remote.CloudTransaction
+import com.example.data.remote.isTransientCloudSyncError
 import com.example.data.sms.DetectedSenderSummary
 import com.example.data.sms.DetectedSmsMessage
 import com.example.data.sms.InboxScanRange
@@ -36,7 +37,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -46,7 +46,11 @@ import kotlinx.coroutines.launch
 sealed interface CloudSyncUiState {
   data object Idle : CloudSyncUiState
 
+  data object Restoring : CloudSyncUiState
+
   data object Syncing : CloudSyncUiState
+
+  data class OfflineQueued(val pendingCount: Int) : CloudSyncUiState
 
   data class Success(val result: CloudSyncResult) : CloudSyncUiState
 
@@ -65,6 +69,7 @@ data class Phase2ActionState(
   val isLoadingSenderMessages: Boolean = false,
   val senderActionBanner: String? = null,
   val autoScanBanner: String? = null,
+  val restoreBannerMessage: String? = null,
   val cloudSyncState: CloudSyncUiState = CloudSyncUiState.Idle,
   val aiCategorySuggestion: Pair<Long, AiCategorySuggestion>? = null,
   val aiSuggestionError: String? = null,
@@ -81,6 +86,13 @@ data class Phase2UiState(
   val userIdentityConfig: UserIdentityConfig = UserIdentityConfig(),
   val cloudAccountsCount: Int = 0,
   val cloudTransactionsCount: Int = 0,
+  val cloudCategoriesCount: Int = 0,
+  val cloudRulesCount: Int = 0,
+  val cloudBudgetsCount: Int = 0,
+  val cloudLoansCount: Int = 0,
+  val cloudPreferencesSynced: Boolean = false,
+  val pendingSyncCount: Int = 0,
+  val lastCloudSyncAtMillis: Long = 0L,
   val cloudListenerError: String? = null,
   val actions: Phase2ActionState = Phase2ActionState(),
 )
@@ -131,14 +143,16 @@ class Phase2ViewModel @Inject constructor(
     combine(
       preferencesRepository.senderConfiguration,
       preferencesRepository.userIdentityConfig,
-    ) { senderConfig, identity ->
-      senderConfig to identity
+      preferencesRepository.lastCloudSyncAtMillis,
+      cloudSyncRepository.observeLocalPendingSyncCount(),
+    ) { senderConfig, identity, lastSyncAt, pendingCount ->
+      ConfigMetaBundle(senderConfig, identity, lastSyncAt, pendingCount)
     }
 
   val uiState: StateFlow<Phase2UiState> =
     combine(ledgerSnapshot, configFlow, cloudObservation, actionState) {
         ledger,
-        (senderConfig, identity),
+        meta,
         cloud,
         actions ->
         Phase2UiState(
@@ -146,10 +160,12 @@ class Phase2ViewModel @Inject constructor(
           categories = ledger.categories,
           transactions = ledger.transactions,
           unparsedSms = ledger.unparsedSms,
-          senderConfiguration = senderConfig,
-          userIdentityConfig = identity,
+          senderConfiguration = meta.senderConfig,
+          userIdentityConfig = meta.identity,
           cloudAccountsCount = cloud.accounts.size,
           cloudTransactionsCount = cloud.transactions.size,
+          pendingSyncCount = meta.pendingCount,
+          lastCloudSyncAtMillis = meta.lastSyncAt,
           cloudListenerError = cloud.errorMessage,
           actions = actions,
         )
@@ -200,6 +216,8 @@ class Phase2ViewModel @Inject constructor(
             cloudObservation.update { it.copy(transactions = txs, errorMessage = null) }
           }
       }
+
+    syncLedgerToCloud(userId)
   }
 
   fun stopCloudListeners() {
@@ -334,26 +352,22 @@ class Phase2ViewModel @Inject constructor(
   fun syncLedgerToCloud(userId: String) {
     viewModelScope.launch {
       actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Syncing) }
-      val snapshot = uiState.value
-      val result =
-        cloudSyncRepository.syncLedgerSnapshot(
-          userId = userId,
-          accounts = snapshot.accounts,
-          transactions = snapshot.transactions,
-          categories = snapshot.categories,
-        )
+      val result = cloudSyncRepository.syncAndRestoreLedger(userId)
       result
         .onSuccess { summary ->
           actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Success(summary)) }
         }
         .onFailure { error ->
           actionState.update {
-            it.copy(
-              cloudSyncState =
+            val nextState =
+              if (isTransientCloudSyncError(error)) {
+                CloudSyncUiState.OfflineQueued(uiState.value.pendingSyncCount.coerceAtLeast(1))
+              } else {
                 CloudSyncUiState.Error(
-                  error.localizedMessage ?: "Failed to sync summaries to Firestore."
+                  error.localizedMessage ?: "Failed to sync cloud backup."
                 )
-            )
+              }
+            it.copy(cloudSyncState = nextState)
           }
         }
     }
@@ -419,3 +433,10 @@ class Phase2ViewModel @Inject constructor(
     const val TAG = "Phase2VM"
   }
 }
+
+private data class ConfigMetaBundle(
+  val senderConfig: SenderConfiguration,
+  val identity: UserIdentityConfig,
+  val lastSyncAt: Long,
+  val pendingCount: Int,
+)

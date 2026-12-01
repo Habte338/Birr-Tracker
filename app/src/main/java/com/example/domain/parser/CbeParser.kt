@@ -11,6 +11,7 @@ import java.util.Locale
 class CbeParser : TransactionParser {
 
   override val senderType: SenderType = SenderType.CBE
+  override val parserVersion: Int = 2
 
   override fun canHandle(
     sender: String,
@@ -96,6 +97,7 @@ class CbeParser : TransactionParser {
           receiptUrl = receiptUrl,
           rawSender = sender,
           parseConfidence = if (referenceId != null) ParseConfidence.HIGH else ParseConfidence.MEDIUM,
+          parserVersion = parserVersion,
           needsReview = !isSelf,
           isExplicitInternalTransfer = isSelf,
           suggestedOwnName = suggestedOwnName,
@@ -135,6 +137,7 @@ class CbeParser : TransactionParser {
           receiptUrl = receiptUrl,
           rawSender = sender,
           parseConfidence = if (referenceId != null) ParseConfidence.HIGH else ParseConfidence.MEDIUM,
+          parserVersion = parserVersion,
           needsReview = false,
           isExplicitInternalTransfer = isSelf,
           suggestedOwnName = suggestedOwnName,
@@ -276,6 +279,7 @@ class CbeParser : TransactionParser {
         receiptUrl = receiptUrl,
         rawSender = sender,
         parseConfidence = if (referenceId != null) ParseConfidence.HIGH else ParseConfidence.MEDIUM,
+        parserVersion = parserVersion,
         needsReview = !isCredit && !isSelf,
         isExplicitInternalTransfer = isSelf,
         suggestedOwnName = suggestedOwnName,

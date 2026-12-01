@@ -421,7 +421,7 @@ class MultiProviderAiAndKeystoreTest {
     composeTestRule
       .onNodeWithTag("gemini_active_model_badge")
       .assertTextContains(
-        "Gemini Free-Tier Model: gemini-3.5-flash-lite (fallback: gemini-3.8-flash (Firebase AI))"
+        "Gemini Free-Tier Model: gemini-3.5-flash-lite (fallback: gemini-3.5-flash-lite (Firebase AI))"
       )
   }
 

@@ -77,6 +77,7 @@ import com.example.core.security.AppThemeMode
 import com.example.core.security.BiometricHardwareStatus
 import com.example.core.security.BiometricPromptHelper
 import com.example.core.security.PinHashManager
+import com.example.domain.model.CalendarMode
 import com.example.domain.model.Money
 import com.example.domain.notifications.SummaryPeriod
 import com.example.ui.phase3.BirrTrackerUiState
@@ -106,6 +107,8 @@ fun SecuritySettingsTab(
   onSendSummaryNow: (SummaryPeriod) -> String = { "" },
   onToggleWeeklyLoanReminders: (Boolean) -> Unit = {},
   onSendLoanReminderNow: () -> String = { "" },
+  calendarMode: CalendarMode = CalendarMode.GREGORIAN,
+  onSelectCalendarMode: (CalendarMode) -> Unit = {},
 ) {
   val context = LocalContext.current
   val security = state.securitySettings
@@ -453,6 +456,23 @@ fun SecuritySettingsTab(
                 onClick = { onSelectAppLanguage(lang) },
                 label = { Text(lang.nativeLabel) },
                 modifier = Modifier.testTag("lang_chip_${lang.storageKey}"),
+              )
+            }
+          }
+
+          HorizontalDivider()
+
+          Text(
+            text = "Calendar Mode / የቀን መቁጠሪያ",
+            style = MaterialTheme.typography.labelLarge,
+          )
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CalendarMode.entries.forEach { cal ->
+              FilterChip(
+                selected = calendarMode == cal,
+                onClick = { onSelectCalendarMode(cal) },
+                label = { Text(cal.label) },
+                modifier = Modifier.testTag("calendar_chip_${cal.storageKey}"),
               )
             }
           }

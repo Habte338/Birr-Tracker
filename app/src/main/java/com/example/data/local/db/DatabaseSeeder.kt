@@ -20,11 +20,16 @@ class DatabaseSeeder @Inject constructor(
 
   suspend fun seedIfEmpty() {
     if (categoryDao.count() == 0) {
-      categoryDao.insertAll(DEFAULT_CATEGORIES)
+      categoryDao.insertAll(
+        DEFAULT_CATEGORIES.map { it.copy(clientUpdatedAtMillis = 1L, syncPending = false) }
+      )
     }
     if (categoryRuleDao.count() == 0) {
       val categoriesByName = categoryDao.getAllCategories().associateBy { it.name }
-      val starterRules = buildStarterRules(categoriesByName)
+      val starterRules =
+        buildStarterRules(categoriesByName).map {
+          it.copy(clientUpdatedAtMillis = 1L, syncPending = false)
+        }
       if (starterRules.isNotEmpty()) {
         categoryRuleDao.insertAll(starterRules)
       }

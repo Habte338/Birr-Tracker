@@ -36,17 +36,34 @@ class CategoryRepositoryImpl @Inject constructor(
     iconKey: String,
     colorHex: Long,
   ): Long {
-    val existing = categoryDao.findByName(name.trim())
-    if (existing != null) return existing.id
+    val cleanName = name.trim()
+    val now = System.currentTimeMillis()
+    val existing = categoryDao.findByName(cleanName)
+    if (existing != null) {
+      if (existing.deletedAtMillis != null) {
+        categoryDao.update(
+          existing.copy(
+            iconKey = iconKey,
+            colorHex = colorHex,
+            deletedAtMillis = null,
+            clientUpdatedAtMillis = now,
+            syncPending = true,
+          )
+        )
+      }
+      return existing.id
+    }
     return categoryDao.insert(
       CategoryEntity(
-        name = name.trim(),
+        name = cleanName,
         iconKey = iconKey,
         colorHex = colorHex,
         isSystem = false,
         isInternalTransfer = false,
         isCustom = true,
         sortOrder = 50,
+        clientUpdatedAtMillis = now,
+        syncPending = true,
       )
     )
   }
@@ -59,6 +76,7 @@ class CategoryRepositoryImpl @Inject constructor(
     isUserLearned: Boolean,
   ): Long {
     val cleanPattern = pattern.trim()
+    val now = System.currentTimeMillis()
     val existing = categoryRuleDao.findMatchingRule(cleanPattern, matchType)
     return if (existing != null) {
       categoryRuleDao.insert(
@@ -68,6 +86,9 @@ class CategoryRepositoryImpl @Inject constructor(
           priority = priority,
           isUserLearned = isUserLearned,
           isEnabled = true,
+          deletedAtMillis = null,
+          clientUpdatedAtMillis = now,
+          syncPending = true,
         )
       )
     } else {
@@ -79,6 +100,8 @@ class CategoryRepositoryImpl @Inject constructor(
           priority = priority,
           isUserLearned = isUserLearned,
           isEnabled = true,
+          clientUpdatedAtMillis = now,
+          syncPending = true,
         )
       )
     }

@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.domain.model.Budget
+import com.example.domain.model.SyncIds
 import java.math.BigDecimal
 
 /**
@@ -20,7 +21,10 @@ import java.math.BigDecimal
       onDelete = ForeignKey.CASCADE,
     ),
   ],
-  indices = [Index(value = ["categoryId", "yearMonth"], unique = true)],
+  indices = [
+    Index(value = ["categoryId", "yearMonth"], unique = true),
+    Index(value = ["syncId"]),
+  ],
 )
 data class BudgetEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -29,6 +33,10 @@ data class BudgetEntity(
   val monthlyLimit: BigDecimal,
   val alert80Triggered: Boolean = false,
   val alert100Triggered: Boolean = false,
+  val syncId: String = SyncIds.sanitizeDocId("${yearMonth}_cat_$categoryId", prefix = "bgt"),
+  val clientUpdatedAtMillis: Long = System.currentTimeMillis(),
+  val deletedAtMillis: Long? = null,
+  val syncPending: Boolean = true,
 ) {
   fun toDomain(): Budget =
     Budget(
@@ -38,6 +46,10 @@ data class BudgetEntity(
       monthlyLimit = monthlyLimit,
       alert80Triggered = alert80Triggered,
       alert100Triggered = alert100Triggered,
+      syncId = syncId,
+      clientUpdatedAtMillis = clientUpdatedAtMillis,
+      deletedAtMillis = deletedAtMillis,
+      syncPending = syncPending,
     )
 
   companion object {
@@ -49,6 +61,13 @@ data class BudgetEntity(
         monthlyLimit = budget.monthlyLimit,
         alert80Triggered = budget.alert80Triggered,
         alert100Triggered = budget.alert100Triggered,
+        syncId =
+          budget.syncId.ifBlank {
+            SyncIds.sanitizeDocId("${budget.yearMonth}_cat_${budget.categoryId}", prefix = "bgt")
+          },
+        clientUpdatedAtMillis = budget.clientUpdatedAtMillis,
+        deletedAtMillis = budget.deletedAtMillis,
+        syncPending = budget.syncPending,
       )
   }
 }

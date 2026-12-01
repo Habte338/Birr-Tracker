@@ -98,6 +98,13 @@ class GenericEthiopianBankParser : TransactionParser {
     val displayName =
       if (accountMasked != null) "$bankIdentity $accountMasked" else bankIdentity
 
+    val confidence =
+      when {
+        referenceId != null && balanceAfter != null -> ParseConfidence.MEDIUM
+        referenceId != null || balanceAfter != null -> ParseConfidence.LOW
+        else -> ParseConfidence.LOW
+      }
+
     return ParseResult.Success(
       ParsedTransactionDraft(
         senderType = SenderType.CUSTOM,
@@ -116,8 +123,10 @@ class GenericEthiopianBankParser : TransactionParser {
         timestamp = smsTimestampMillis,
         receiptUrl = receiptUrl,
         rawSender = sender,
-        parseConfidence = if (referenceId != null || balanceAfter != null) ParseConfidence.HIGH else ParseConfidence.MEDIUM,
-        needsReview = !isCredit && !isSelf,
+        parseConfidence = confidence,
+        parserVersion = parserVersion,
+        parseNotes = "Generic Ethiopian bank parser v$parserVersion",
+        needsReview = confidence != ParseConfidence.HIGH || (!isCredit && !isSelf),
         isExplicitInternalTransfer = isSelf,
         suggestedOwnName = suggestedOwnName,
       )

@@ -23,6 +23,8 @@ data class RawSmsRecordEntity(
   val parseStatus: RawSmsParseStatus,
   val parseError: String? = null,
   val parsedTransactionId: Long? = null,
+  val parserVersion: Int = 1,
+  val confidenceLabel: String? = null,
 ) {
   fun toDomain(): RawSmsRecord =
     RawSmsRecord(
@@ -34,6 +36,8 @@ data class RawSmsRecordEntity(
       parseStatus = parseStatus,
       parseError = parseError,
       parsedTransactionId = parsedTransactionId,
+      parserVersion = parserVersion,
+      confidenceLabel = confidenceLabel,
     )
 
   companion object {
@@ -47,6 +51,8 @@ data class RawSmsRecordEntity(
         parseStatus = record.parseStatus,
         parseError = record.parseError,
         parsedTransactionId = record.parsedTransactionId,
+        parserVersion = record.parserVersion,
+        confidenceLabel = record.confidenceLabel,
       )
   }
 }

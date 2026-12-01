@@ -17,7 +17,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -54,7 +57,6 @@ class MainActivity : FragmentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     configureAppCheck(this, intent)
-    // Default FLAG_SECURE active on initial frame until user preference explicitly disables it.
     window.setFlags(
       WindowManager.LayoutParams.FLAG_SECURE,
       WindowManager.LayoutParams.FLAG_SECURE,
@@ -70,7 +72,6 @@ class MainActivity : FragmentActivity() {
         }
       val baseContext = LocalContext.current
       val languageTag = lockState.securityConfig.appLanguage.languageTag
-      // Uses LocalizedResourcesContextWrapper so baseContext.findActivity() & WindowManager never break.
       val localizedContext =
         remember(baseContext, languageTag) {
           createSafeLocalizedContext(baseContext, languageTag)
@@ -117,7 +118,6 @@ private fun AppNavigation(
   val lifecycleOwner = LocalLifecycleOwner.current
   val biometricStatus = remember(activity) { BiometricPromptHelper.checkStatus(activity) }
 
-  // Dynamically enforce or clear FLAG_SECURE based on hardened user preference
   LaunchedEffect(lockState.securityConfig.flagSecureEnabled) {
     if (lockState.securityConfig.flagSecureEnabled) {
       activity.window.setFlags(
@@ -129,7 +129,6 @@ private fun AppNavigation(
     }
   }
 
-  // Lifecycle-based auto-lock tracking on background/resume
   DisposableEffect(lifecycleOwner, activity) {
     val observer = LifecycleEventObserver { _, event ->
       when (event) {
@@ -148,42 +147,49 @@ private fun AppNavigation(
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
+  var isOfflineMode by rememberSaveable { mutableStateOf(false) }
   val user = currentUser
-  if (user == null) {
-    AuthScreen(auth = auth)
-  } else if (!lockState.hasLoadedSettings) {
-    Surface(modifier = Modifier.fillMaxSize()) {
-      Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-        CircularProgressIndicator()
-      }
-    }
-  } else if (lockState.isLocked) {
-    AppLockScreen(
-      state = lockState,
-      biometricStatus = biometricStatus,
-      onDigitPressed = { digit -> appLockViewModel.onDigitPressed(digit) },
-      onBackspace = appLockViewModel::onBackspace,
-      onClearPin = appLockViewModel::onClearPin,
-      onRequestBiometric = {
-        BiometricPromptHelper.launchPrompt(
-          activity = activity,
-          title = activity.safeGetString(R.string.app_name, "Birr Tracker"),
-          subtitle = "Verify your biometric credential to unlock",
-          negativeButtonText = "Use App PIN",
-          onSuccess = appLockViewModel::onBiometricSuccess,
-          onFallbackToPin = {},
-          onError = appLockViewModel::onBiometricError,
-        )
-      },
+  if (user == null && !isOfflineMode) {
+    AuthScreen(
+      auth = auth,
+      onContinueOffline = { isOfflineMode = true }
     )
   } else {
-    key(user.uid) {
-      Phase3ShellScreen(
-        currentUserId = user.uid,
-        auth = auth,
-        onLockNow = appLockViewModel::lockNow,
-        onSuppressNextBackgroundLock = appLockViewModel::suppressNextBackgroundLock,
+    val activeUserId = user?.uid ?: "local_offline_user"
+    if (!lockState.hasLoadedSettings) {
+      Surface(modifier = Modifier.fillMaxSize()) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+          CircularProgressIndicator()
+        }
+      }
+    } else if (lockState.isLocked) {
+      AppLockScreen(
+        state = lockState,
+        biometricStatus = biometricStatus,
+        onDigitPressed = { digit -> appLockViewModel.onDigitPressed(digit) },
+        onBackspace = appLockViewModel::onBackspace,
+        onClearPin = appLockViewModel::onClearPin,
+        onRequestBiometric = {
+          BiometricPromptHelper.launchPrompt(
+            activity = activity,
+            title = activity.safeGetString(R.string.app_name, "Birr Tracker"),
+            subtitle = "Verify your biometric credential to unlock",
+            negativeButtonText = "Use App PIN",
+            onSuccess = appLockViewModel::onBiometricSuccess,
+            onFallbackToPin = {},
+            onError = appLockViewModel::onBiometricError,
+          )
+        },
       )
+    } else {
+      key(activeUserId) {
+        Phase3ShellScreen(
+          currentUserId = activeUserId,
+          auth = auth,
+          onLockNow = appLockViewModel::lockNow,
+          onSuppressNextBackgroundLock = appLockViewModel::suppressNextBackgroundLock,
+        )
+      }
     }
   }
 }

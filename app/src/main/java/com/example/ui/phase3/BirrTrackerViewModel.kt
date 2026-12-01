@@ -28,8 +28,15 @@ import com.example.data.notifications.LoanReminderScheduler
 import com.example.data.notifications.SummaryScheduler
 import com.example.data.notifications.TransactionNotificationHelper
 import com.example.data.remote.CloudAccount
+import com.example.data.remote.CloudBudget
+import com.example.data.remote.CloudCategory
+import com.example.data.remote.CloudCategoryRule
+import com.example.data.remote.CloudLoan
+import com.example.data.remote.CloudProfilePreferences
 import com.example.data.remote.CloudSyncRepository
+import com.example.data.remote.CloudSyncScheduler
 import com.example.data.remote.CloudTransaction
+import com.example.data.remote.isTransientCloudSyncError
 import com.example.data.report.ReportFileExporter
 import com.example.data.sms.DetectedSmsMessage
 import com.example.data.sms.InboxScanRange
@@ -88,12 +95,17 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -159,6 +171,13 @@ data class BirrTrackerUiState(
   val filter: LedgerFilterState = LedgerFilterState(),
   val cloudAccountsCount: Int = 0,
   val cloudTransactionsCount: Int = 0,
+  val cloudCategoriesCount: Int = 0,
+  val cloudRulesCount: Int = 0,
+  val cloudBudgetsCount: Int = 0,
+  val cloudLoansCount: Int = 0,
+  val cloudPreferencesSynced: Boolean = false,
+  val pendingSyncCount: Int = 0,
+  val lastCloudSyncAtMillis: Long = 0L,
   val cloudListenerError: String? = null,
   val actions: Phase2ActionState = Phase2ActionState(),
   val extras: Phase3ExtrasState = Phase3ExtrasState(),
@@ -214,6 +233,13 @@ data class BirrTrackerUiState(
       userIdentityConfig = userIdentityConfig,
       cloudAccountsCount = cloudAccountsCount,
       cloudTransactionsCount = cloudTransactionsCount,
+      cloudCategoriesCount = cloudCategoriesCount,
+      cloudRulesCount = cloudRulesCount,
+      cloudBudgetsCount = cloudBudgetsCount,
+      cloudLoansCount = cloudLoansCount,
+      cloudPreferencesSynced = cloudPreferencesSynced,
+      pendingSyncCount = pendingSyncCount,
+      lastCloudSyncAtMillis = lastCloudSyncAtMillis,
       cloudListenerError = cloudListenerError,
       actions = actions,
     )
@@ -229,8 +255,13 @@ private data class LedgerCoreData(
 )
 
 private data class CloudObservationSnapshot(
+  val categories: List<CloudCategory> = emptyList(),
+  val rules: List<CloudCategoryRule> = emptyList(),
   val accounts: List<CloudAccount> = emptyList(),
   val transactions: List<CloudTransaction> = emptyList(),
+  val budgets: List<CloudBudget> = emptyList(),
+  val loans: List<CloudLoan> = emptyList(),
+  val preferences: CloudProfilePreferences? = null,
   val errorMessage: String? = null,
 )
 
@@ -241,9 +272,11 @@ private data class ConfigAndCloudBundle(
   val securitySettings: SecuritySettingsConfig,
   val notificationSettings: NotificationSettingsConfig,
   val aiProviderPreferences: AiProviderPreferences = AiProviderPreferences(),
+  val pendingSyncCount: Int = 0,
+  val lastCloudSyncAtMillis: Long = 0L,
 )
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class BirrTrackerViewModel @Inject constructor(
   private val accountRepository: AccountRepository,
@@ -257,6 +290,7 @@ class BirrTrackerViewModel @Inject constructor(
   private val ingestionCoordinator: TransactionIngestionCoordinator,
   private val ruleCategorizer: RuleCategorizer,
   private val cloudSyncRepository: CloudSyncRepository,
+  private val cloudSyncScheduler: CloudSyncScheduler,
   private val birrAiRepository: BirrAiRepository,
   private val aiKeySecureStorage: AiKeySecureStorage,
   private val aiProviderClient: AiProviderClient,
@@ -275,6 +309,7 @@ class BirrTrackerViewModel @Inject constructor(
   private val recentBudgetAlertsState = MutableStateFlow<List<BudgetAlertEvent>>(emptyList())
   private val reportStateFlow = MutableStateFlow(ReportUiState())
   private val cloudObservation = MutableStateFlow(CloudObservationSnapshot())
+  private val remoteUpdateSignal = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
   private val aiKeyVersion = MutableStateFlow(0)
   private val aiTestResultsState = MutableStateFlow<Map<AiProvider, AiKeyTestResult>>(emptyMap())
   private val testingAiProviderState = MutableStateFlow<AiProvider?>(null)
@@ -282,8 +317,11 @@ class BirrTrackerViewModel @Inject constructor(
   private val probingAppCheckState = MutableStateFlow(false)
 
   private var boundUserId: String? = null
-  private var cloudAccountsJob: Job? = null
-  private var cloudTransactionsJob: Job? = null
+  private var initialRestoreCompleted: Boolean = false
+  private var initialRestoreJob: Job? = null
+  private val cloudListenerJobs = mutableListOf<Job>()
+  private var remoteMergeJob: Job? = null
+  private var autoSyncJob: Job? = null
   private var aiStreamJob: Job? = null
   private var voiceParseJob: Job? = null
   private var lastAutoScanAttemptMillis: Long = 0L
@@ -312,8 +350,21 @@ class BirrTrackerViewModel @Inject constructor(
       preferencesRepository.securitySettings,
       preferencesRepository.notificationSettings,
       preferencesRepository.aiProviderPreferences,
-    ) { (senderConfig, identity, cloud), security, notifications, aiPrefs ->
-      ConfigAndCloudBundle(senderConfig, identity, cloud, security, notifications, aiPrefs)
+      combine(
+        cloudSyncRepository.observeLocalPendingSyncCount(),
+        preferencesRepository.lastCloudSyncAtMillis,
+      ) { pendingCount, lastSyncAt -> pendingCount to lastSyncAt },
+    ) { (senderConfig, identity, cloud), security, notifications, aiPrefs, (pendingCount, lastSyncAt) ->
+      ConfigAndCloudBundle(
+        senderConfig = senderConfig,
+        identity = identity,
+        cloud = cloud,
+        securitySettings = security,
+        notificationSettings = notifications,
+        aiProviderPreferences = aiPrefs,
+        pendingSyncCount = pendingCount,
+        lastCloudSyncAtMillis = lastSyncAt,
+      )
     }
 
   private val aiConfigUiFlow =
@@ -484,6 +535,13 @@ class BirrTrackerViewModel @Inject constructor(
           filter = filter.copy(selectedMonth = effectiveMonth),
           cloudAccountsCount = cloud.accounts.size,
           cloudTransactionsCount = cloud.transactions.size,
+          cloudCategoriesCount = cloud.categories.size,
+          cloudRulesCount = cloud.rules.size,
+          cloudBudgetsCount = cloud.budgets.size,
+          cloudLoansCount = cloud.loans.size,
+          cloudPreferencesSynced = cloud.preferences != null,
+          pendingSyncCount = configBundle.pendingSyncCount,
+          lastCloudSyncAtMillis = configBundle.lastCloudSyncAtMillis,
           cloudListenerError = cloud.errorMessage,
           actions = actions,
           extras = extras,
@@ -520,50 +578,183 @@ class BirrTrackerViewModel @Inject constructor(
     if (boundUserId == userId) return
     stopCloudListeners()
     boundUserId = userId
+    initialRestoreCompleted = false
 
-    cloudAccountsJob =
-      viewModelScope.launch {
-        cloudSyncRepository
-          .observeCloudAccounts(userId)
-          .catch { error ->
-            val root = unwrapFirestoreError(error)
-            if (root == error && error is CancellationException) throw error
-            Log.w(TAG, "Error observing cloud accounts", root)
-            cloudObservation.update {
-              it.copy(errorMessage = root.localizedMessage ?: "Failed observing cloud accounts.")
+    fun <T> launchCloudListener(
+      flow: kotlinx.coroutines.flow.Flow<T>,
+      label: String,
+      onValue: (CloudObservationSnapshot, T) -> CloudObservationSnapshot,
+    ) {
+      val job =
+        viewModelScope.launch {
+          flow
+            .catch { error ->
+              val root = unwrapFirestoreError(error)
+              if (root == error && error is CancellationException) throw error
+              Log.w(TAG, "Error observing $label", root)
+              cloudObservation.update {
+                it.copy(errorMessage = root.localizedMessage ?: "Failed observing $label.")
+              }
             }
-          }
-          .collect { accounts ->
-            cloudObservation.update { it.copy(accounts = accounts, errorMessage = null) }
-          }
-      }
+            .collect { value ->
+              cloudObservation.update { current -> onValue(current, value).copy(errorMessage = null) }
+              if (initialRestoreCompleted) {
+                remoteUpdateSignal.tryEmit(Unit)
+              }
+            }
+        }
+      cloudListenerJobs += job
+    }
 
-    cloudTransactionsJob =
+    launchCloudListener(cloudSyncRepository.observeCloudCategories(userId), "cloud categories") { s, v ->
+      s.copy(categories = v)
+    }
+    launchCloudListener(cloudSyncRepository.observeCloudRules(userId), "cloud rules") { s, v ->
+      s.copy(rules = v)
+    }
+    launchCloudListener(cloudSyncRepository.observeCloudAccounts(userId), "cloud accounts") { s, v ->
+      s.copy(accounts = v)
+    }
+    launchCloudListener(cloudSyncRepository.observeCloudTransactions(userId), "cloud transactions") { s, v ->
+      s.copy(transactions = v)
+    }
+    launchCloudListener(cloudSyncRepository.observeCloudBudgets(userId), "cloud budgets") { s, v ->
+      s.copy(budgets = v)
+    }
+    launchCloudListener(cloudSyncRepository.observeCloudLoans(userId), "cloud loans") { s, v ->
+      s.copy(loans = v)
+    }
+    launchCloudListener(cloudSyncRepository.observeCloudPreferences(userId), "cloud preferences") { s, v ->
+      s.copy(preferences = v)
+    }
+
+    // Automatic full restore & two-way merge right after Google Sign-In
+    initialRestoreJob =
       viewModelScope.launch {
-        cloudSyncRepository
-          .observeCloudTransactions(userId)
-          .catch { error ->
-            val root = unwrapFirestoreError(error)
-            if (root == error && error is CancellationException) throw error
-            Log.w(TAG, "Error observing cloud transactions", root)
-            cloudObservation.update {
+        actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Restoring) }
+        val restoreResult = cloudSyncRepository.syncAndRestoreLedger(userId)
+        initialRestoreCompleted = true
+        restoreResult
+          .onSuccess { summary ->
+            val banner =
+              if (summary.restoredCount > 0) {
+                "Restored ${summary.restoredCount} cloud item(s): ${summary.categoriesSynced} categories, ${summary.transactionsSynced} entries, ${summary.loansSynced} loans."
+              } else {
+                null
+              }
+            actionState.update {
               it.copy(
-                errorMessage = root.localizedMessage ?: "Failed observing cloud transactions."
+                cloudSyncState = CloudSyncUiState.Success(summary),
+                restoreBannerMessage = banner ?: it.restoreBannerMessage,
               )
             }
           }
-          .collect { txs ->
-            cloudObservation.update { it.copy(transactions = txs, errorMessage = null) }
+          .onFailure { error ->
+            if (isTransientCloudSyncError(error)) {
+              cloudSyncScheduler.enqueueConnectedSync()
+              actionState.update {
+                it.copy(
+                  cloudSyncState =
+                    CloudSyncUiState.OfflineQueued(uiState.value.pendingSyncCount.coerceAtLeast(1))
+                )
+              }
+            } else {
+              actionState.update {
+                it.copy(
+                  cloudSyncState =
+                    CloudSyncUiState.Error(
+                      error.localizedMessage ?: "Cloud restore failed."
+                    )
+                )
+              }
+            }
+          }
+      }
+
+    // Apply live multi-device snapshot changes into Room
+    remoteMergeJob =
+      viewModelScope.launch {
+        remoteUpdateSignal
+          .debounce(800L)
+          .collect {
+            if (!initialRestoreCompleted || boundUserId != userId) return@collect
+            val snap = cloudObservation.value
+            cloudSyncRepository.applyRemoteSnapshotsToLocal(
+              userId = userId,
+              remoteCategories = snap.categories,
+              remoteAccounts = snap.accounts,
+              remoteRules = snap.rules,
+              remoteBudgets = snap.budgets,
+              remoteLoans = snap.loans,
+              remoteTransactions = snap.transactions,
+              remotePreferences = snap.preferences,
+            )
+          }
+      }
+
+    // Reactive debounced auto-sync whenever local Room entities or synced DataStore prefs change
+    autoSyncJob =
+      viewModelScope.launch {
+        combine(
+            cloudSyncRepository.observeLocalPendingSyncCount(),
+            preferencesRepository.prefsUpdatedAtMillis,
+            preferencesRepository.lastCloudSyncAtMillis,
+          ) { pendingCount, prefsUpdatedAt, lastSyncAt ->
+            Triple(pendingCount, prefsUpdatedAt, lastSyncAt)
+          }
+          .collectLatest { (pendingCount, prefsUpdatedAt, lastSyncAt) ->
+            if (!initialRestoreCompleted || boundUserId != userId) return@collectLatest
+            val hasDirtyPrefs = prefsUpdatedAt > lastSyncAt
+            if (pendingCount == 0 && !hasDirtyPrefs) return@collectLatest
+            delay(1_500L)
+            if (boundUserId != userId) return@collectLatest
+
+            actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Syncing) }
+            cloudSyncRepository
+              .pushDirtyChangesOnly(userId)
+              .onSuccess { result ->
+                actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Success(result)) }
+              }
+              .onFailure { error ->
+                if (isTransientCloudSyncError(error)) {
+                  cloudSyncScheduler.enqueueConnectedSync()
+                  actionState.update {
+                    it.copy(
+                      cloudSyncState =
+                        CloudSyncUiState.OfflineQueued(pendingCount.coerceAtLeast(1))
+                    )
+                  }
+                } else {
+                  actionState.update {
+                    it.copy(
+                      cloudSyncState =
+                        CloudSyncUiState.Error(
+                          error.localizedMessage ?: "Auto-sync failed."
+                        )
+                    )
+                  }
+                }
+              }
           }
       }
   }
 
   fun stopCloudListeners() {
-    cloudAccountsJob?.cancel()
-    cloudAccountsJob = null
-    cloudTransactionsJob?.cancel()
-    cloudTransactionsJob = null
+    initialRestoreJob?.cancel()
+    initialRestoreJob = null
+    remoteMergeJob?.cancel()
+    remoteMergeJob = null
+    autoSyncJob?.cancel()
+    autoSyncJob = null
+    cloudListenerJobs.forEach { it.cancel() }
+    cloudListenerJobs.clear()
+    cloudSyncScheduler.cancelPendingSync()
+    initialRestoreCompleted = false
     boundUserId = null
+  }
+
+  fun dismissRestoreBanner() {
+    actionState.update { it.copy(restoreBannerMessage = null) }
   }
 
   // --- Phase 3 Ledger Filtering & Actions ---
@@ -1184,26 +1375,30 @@ class BirrTrackerViewModel @Inject constructor(
   fun syncLedgerToCloud(userId: String) {
     viewModelScope.launch {
       actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Syncing) }
-      val snapshot = uiState.value
-      val result =
-        cloudSyncRepository.syncLedgerSnapshot(
-          userId = userId,
-          accounts = snapshot.accounts,
-          transactions = snapshot.allTransactions,
-          categories = snapshot.categories,
-        )
+      val result = cloudSyncRepository.syncAndRestoreLedger(userId)
       result
         .onSuccess { summary ->
+          initialRestoreCompleted = true
           actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Success(summary)) }
         }
         .onFailure { error ->
-          actionState.update {
-            it.copy(
-              cloudSyncState =
-                CloudSyncUiState.Error(
-                  error.localizedMessage ?: "Failed to sync summaries to Firestore."
-                )
-            )
+          if (isTransientCloudSyncError(error)) {
+            cloudSyncScheduler.enqueueConnectedSync()
+            actionState.update {
+              it.copy(
+                cloudSyncState =
+                  CloudSyncUiState.OfflineQueued(uiState.value.pendingSyncCount.coerceAtLeast(1))
+              )
+            }
+          } else {
+            actionState.update {
+              it.copy(
+                cloudSyncState =
+                  CloudSyncUiState.Error(
+                    error.localizedMessage ?: "Failed to sync backup to Firestore."
+                  )
+              )
+            }
           }
         }
     }

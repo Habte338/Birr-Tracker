@@ -1,9 +1,11 @@
 package com.example.data.local.db
 
 import androidx.room.TypeConverter
+import com.example.domain.model.EqubFrequency
 import com.example.domain.model.LoanDirection
 import com.example.domain.model.ParseConfidence
 import com.example.domain.model.RawSmsParseStatus
+import com.example.domain.model.RecurringFrequency
 import com.example.domain.model.RuleMatchType
 import com.example.domain.model.SenderType
 import com.example.domain.model.TransactionSource
@@ -56,4 +58,12 @@ class Converters {
   @TypeConverter fun fromLoanDirection(v: LoanDirection): String = v.name
 
   @TypeConverter fun toLoanDirection(v: String): LoanDirection = LoanDirection.valueOf(v)
+
+  @TypeConverter fun fromEqubFrequency(v: EqubFrequency): String = v.name
+
+  @TypeConverter fun toEqubFrequency(v: String): EqubFrequency = EqubFrequency.valueOf(v)
+
+  @TypeConverter fun fromRecurringFrequency(v: RecurringFrequency): String = v.name
+
+  @TypeConverter fun toRecurringFrequency(v: String): RecurringFrequency = RecurringFrequency.valueOf(v)
 }

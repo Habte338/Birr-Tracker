@@ -11,17 +11,26 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AccountDao {
-  @Query("SELECT * FROM accounts WHERE isArchived = 0 ORDER BY senderType ASC, displayName ASC")
+  @Query("SELECT * FROM accounts WHERE isArchived = 0 AND deletedAtMillis IS NULL ORDER BY senderType ASC, displayName ASC")
   fun observeActiveAccounts(): Flow<List<AccountEntity>>
 
-  @Query("SELECT * FROM accounts ORDER BY senderType ASC, displayName ASC")
+  @Query("SELECT * FROM accounts WHERE deletedAtMillis IS NULL ORDER BY senderType ASC, displayName ASC")
   fun observeAllAccounts(): Flow<List<AccountEntity>>
 
-  @Query("SELECT COUNT(*) FROM accounts")
+  @Query("SELECT * FROM accounts ORDER BY id ASC")
+  suspend fun getAllAccountsIncludingDeleted(): List<AccountEntity>
+
+  @Query("SELECT COUNT(*) FROM accounts WHERE syncPending = 1")
+  fun observePendingSyncCount(): Flow<Int>
+
+  @Query("SELECT COUNT(*) FROM accounts WHERE deletedAtMillis IS NULL")
   suspend fun count(): Int
 
   @Query("SELECT * FROM accounts WHERE accountKey = :accountKey LIMIT 1")
   suspend fun findByAccountKey(accountKey: String): AccountEntity?
+
+  @Query("SELECT * FROM accounts WHERE syncId = :syncId LIMIT 1")
+  suspend fun findBySyncId(syncId: String): AccountEntity?
 
   @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
   suspend fun findById(id: Long): AccountEntity?
@@ -31,15 +40,29 @@ interface AccountDao {
 
   @Update suspend fun update(account: AccountEntity)
 
-  @Query("UPDATE accounts SET displayName = :displayName WHERE id = :accountId")
-  suspend fun renameAccount(accountId: Long, displayName: String)
+  @Query(
+    """
+    UPDATE accounts
+    SET displayName = :displayName,
+        clientUpdatedAtMillis = :updatedAtMillis,
+        syncPending = 1
+    WHERE id = :accountId
+    """
+  )
+  suspend fun renameAccount(
+    accountId: Long,
+    displayName: String,
+    updatedAtMillis: Long = System.currentTimeMillis(),
+  )
 
   @Query(
     """
     UPDATE accounts
     SET currentBalance = :balance,
         lastBalanceUpdatedAt = :updatedAt,
-        hasBalanceDiscrepancy = :hasDiscrepancy
+        hasBalanceDiscrepancy = :hasDiscrepancy,
+        clientUpdatedAtMillis = :syncedAtMillis,
+        syncPending = 1
     WHERE id = :accountId
     """
   )
@@ -48,5 +71,15 @@ interface AccountDao {
     balance: BigDecimal?,
     updatedAt: Long,
     hasDiscrepancy: Boolean,
+    syncedAtMillis: Long = System.currentTimeMillis(),
   )
+
+  @Query(
+    """
+    UPDATE accounts
+    SET syncPending = 0
+    WHERE id = :accountId AND clientUpdatedAtMillis <= :syncedAtMillis
+    """
+  )
+  suspend fun markSynced(accountId: Long, syncedAtMillis: Long)
 }

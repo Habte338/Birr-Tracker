@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 
 private val DarkColorScheme =
   darkColorScheme(
@@ -52,14 +54,19 @@ private val LightColorScheme =
 @Composable
 fun BirrTrackerTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
+  isAmharic: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+  val typography = remember(isAmharic) { birrTypography(isAmharic = isAmharic) }
+  val reduceMotion = rememberSystemReduceMotion()
 
-  MaterialTheme(
-    colorScheme = colorScheme,
-    typography = BirrTypography,
-    shapes = BirrShapes,
-    content = content,
-  )
+  CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+    MaterialTheme(
+      colorScheme = colorScheme,
+      typography = typography,
+      shapes = BirrShapes,
+      content = content,
+    )
+  }
 }

@@ -6,10 +6,14 @@ data class SmsFixtureSample(
   val senderAddress: String,
   val rawBody: String,
   val receivedAtMillis: Long,
+  val isTemplateUnconfirmed: Boolean = false,
 )
 
 object SmsFixturesCatalog {
 
+  /**
+   * Baseline verified fixtures matching live Telebirr, BOA & CBE SMS wording.
+   */
   val realFixtures: List<SmsFixtureSample> =
     listOf(
       SmsFixtureSample(
@@ -77,4 +81,78 @@ object SmsFixturesCatalog {
         receivedAtMillis = 1_742_400_000_000L,
       ),
     )
+
+  /**
+   * Anonymized template fixtures for additional Ethiopian banks & M-Pesa Ethiopia.
+   * Formats can vary by regional SMS gateway revision; kept separate from [realFixtures]
+   * and tested in [ParserFixturesTest].
+   */
+  val extendedBankFixtures: List<SmsFixtureSample> =
+    listOf(
+      SmsFixtureSample(
+        id = "awash_debit",
+        label = "Awash Bank Debit (Template)",
+        senderAddress = "AwashBank",
+        rawBody =
+          "Dear Abebe, your Awash Bank account 013*****4421 was debited with ETB 650.00 to Merkato Supermarket on 21/03/2025. Ref: AW25080XY12. Available Balance: ETB 11,200.50.",
+        receivedAtMillis = 1_742_550_000_000L,
+        isTemplateUnconfirmed = true,
+      ),
+      SmsFixtureSample(
+        id = "dashen_credit",
+        label = "Dashen Credit (Template)",
+        senderAddress = "Dashen",
+        rawBody =
+          "Dear Abebe, your Dashen Bank account 501*****1189 has been credited with ETB 4,200.00 from Marta Girma on 21/03/2025. Ref: DS99812PQ. Current Balance: ETB 19,840.00.",
+        receivedAtMillis = 1_742_560_000_000L,
+        isTemplateUnconfirmed = true,
+      ),
+      SmsFixtureSample(
+        id = "zemen_transfer",
+        label = "Zemen Bank Debit (Template)",
+        senderAddress = "ZemenBank",
+        rawBody =
+          "Dear Abebe, your Zemen Bank account 104***782 has been debited with ETB 1,400.00 for Ethiopian Airlines on 22/03/2025. Txn ID: ZM44102KL. Available Balance: ETB 24,100.00.",
+        receivedAtMillis = 1_742_640_000_000L,
+        isTemplateUnconfirmed = true,
+      ),
+      SmsFixtureSample(
+        id = "nib_credit",
+        label = "Nib Bank Credit (Template)",
+        senderAddress = "NibBank",
+        rawBody =
+          "Nib Bank: Your account 700****910 was credited with ETB 1,800.00 by Yohannes Bekele. Ref: NIB773201. Current Balance: ETB 6,950.00.",
+        receivedAtMillis = 1_742_650_000_000L,
+        isTemplateUnconfirmed = true,
+      ),
+      SmsFixtureSample(
+        id = "hibret_debit",
+        label = "Hibret Bank Debit (Template)",
+        senderAddress = "Hibret",
+        rawBody =
+          "Hibret Bank: Account 201*****331 was debited with ETB 320.00 at Bole Pharmacy. Ref: HB112909. Available Balance: ETB 3,480.00.",
+        receivedAtMillis = 1_742_660_000_000L,
+        isTemplateUnconfirmed = true,
+      ),
+      SmsFixtureSample(
+        id = "mpesa_sent",
+        label = "M-Pesa Ethiopia Out (Template)",
+        senderAddress = "MPESA",
+        rawBody =
+          "MP94AB12CD Confirmed. ETB 240.00 sent to Chaltu Bekele 0712345678 on 22/03/2025 at 2:15 PM. New M-Pesa balance is ETB 1,160.00. Transaction cost ETB 3.00.",
+        receivedAtMillis = 1_742_670_000_000L,
+        isTemplateUnconfirmed = true,
+      ),
+      SmsFixtureSample(
+        id = "low_confidence_partial",
+        label = "Partial Generic Alert (Low Conf)",
+        senderAddress = "AwashBank",
+        rawBody =
+          "Awash Bank alert: ETB 500.00 debited on your card.",
+        receivedAtMillis = 1_742_680_000_000L,
+        isTemplateUnconfirmed = true,
+      ),
+    )
+
+  val allFixtures: List<SmsFixtureSample> = realFixtures + extendedBankFixtures
 }

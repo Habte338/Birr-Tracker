@@ -51,8 +51,10 @@
     <string name="identity_settings_title">My Phone Numbers &amp; Name Aliases</string>
 
     <!-- Sync & Gemini AI -->
-    <string name="cloud_sync_title">Firestore Cloud Backup</string>
-    <string name="action_sync_cloud">Sync Ledger Summaries</string>
+    <string name="cloud_sync_title">Google Cloud Backup &amp; Auto-Sync</string>
+    <string name="action_sync_cloud">Sync Now</string>
+    <string name="cloud_sync_restoring">Restoring your cloud backup…</string>
+    <string name="cloud_sync_privacy_note">Auto-syncs categories, rules, accounts, entries, budgets, loans, and settings to your Google account. Raw SMS message text, App PINs, and AI API keys stay strictly on this device.</string>
     <string name="gemini_insights_title">Gemini Spending Insights</string>
     <string name="action_ask_gemini">Ask Gemini</string>
 

@@ -11,8 +11,14 @@ import java.util.Locale
  */
 object Money {
   const val DEFAULT_CURRENCY = "ETB"
+  const val CURRENCY_USD = "USD"
+  const val CURRENCY_EUR = "EUR"
+  const val CURRENCY_GBP = "GBP"
+
+  val SUPPORTED_CURRENCIES: List<String> = listOf(DEFAULT_CURRENCY, CURRENCY_USD, CURRENCY_EUR, CURRENCY_GBP)
   val ZERO: BigDecimal = BigDecimal("0.00")
   val BALANCE_TOLERANCE: BigDecimal = BigDecimal("0.05")
+  val DEFAULT_USD_RATE_ETB: BigDecimal = BigDecimal("125.00")
 
   private val amountNumberRegex = Regex("""[-+]?\d[\d,]*(\.\d+)?""")
 
@@ -26,6 +32,11 @@ object Money {
         .trim()
         .removePrefix("ETB")
         .removePrefix("etb")
+        .removePrefix("USD")
+        .removePrefix("usd")
+        .removePrefix("EUR")
+        .removePrefix("GBP")
+        .removePrefix("$")
         .trim()
         .trimEnd('.', ',')
     val match = amountNumberRegex.matchEntire(normalized) ?: return null
@@ -33,6 +44,27 @@ object Money {
     return cleaned.toBigDecimalOrNull()?.let { parsed ->
       if (parsed.scale() < 2) parsed.setScale(2, RoundingMode.UNNECESSARY) else parsed
     }
+  }
+
+  fun toEtbEquivalent(
+    amount: BigDecimal,
+    currency: String,
+    customRateToEtb: BigDecimal? = null,
+    defaultUsdRateToEtb: BigDecimal = DEFAULT_USD_RATE_ETB,
+  ): BigDecimal {
+    val cleanCurrency = currency.trim().uppercase(Locale.US)
+    if (cleanCurrency == DEFAULT_CURRENCY || cleanCurrency.isEmpty()) {
+      return normalizeScale(amount)
+    }
+    val rate =
+      customRateToEtb?.takeIf { it > BigDecimal.ZERO }
+        ?: when (cleanCurrency) {
+          CURRENCY_USD -> defaultUsdRateToEtb
+          CURRENCY_EUR -> defaultUsdRateToEtb.multiply(BigDecimal("1.08"))
+          CURRENCY_GBP -> defaultUsdRateToEtb.multiply(BigDecimal("1.26"))
+          else -> BigDecimal.ONE
+        }
+    return normalizeScale(amount.multiply(rate))
   }
 
   fun formatEtb(

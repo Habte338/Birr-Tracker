@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.domain.model.Money
 import com.example.domain.model.ParseConfidence
+import com.example.domain.model.SyncIds
 import com.example.domain.model.Transaction
 import com.example.domain.model.TransactionSource
 import com.example.domain.model.TransactionSubtype
@@ -43,6 +44,7 @@ import java.math.BigDecimal
     Index(value = ["timestamp"]),
     Index(value = ["needsReview"]),
     Index(value = ["linkedTransferGroupId"]),
+    Index(value = ["syncId"]),
   ],
 )
 data class TransactionEntity(
@@ -73,13 +75,22 @@ data class TransactionEntity(
   val billReference: String? = null,
   val rawSender: String,
   val parseConfidence: ParseConfidence = ParseConfidence.HIGH,
+  val parserVersion: Int = 1,
   val needsReview: Boolean = false,
   val isExcludedFromTotals: Boolean = false,
   val linkedTransferGroupId: String? = null,
   val isTransferConfirmed: Boolean = true,
   val rawSmsId: Long? = null,
   val notes: String? = null,
+  val tagsCsv: String = "",
+  val receiptImagePath: String? = null,
+  val recurringRuleId: Long? = null,
+  val exchangeRateToEtb: BigDecimal? = null,
   val createdAt: Long = System.currentTimeMillis(),
+  val syncId: String = SyncIds.transactionSyncId(dedupeHash),
+  val clientUpdatedAtMillis: Long = createdAt,
+  val deletedAtMillis: Long? = null,
+  val syncPending: Boolean = true,
 ) {
   fun toDomain(): Transaction =
     Transaction(
@@ -110,16 +121,31 @@ data class TransactionEntity(
       billReference = billReference,
       rawSender = rawSender,
       parseConfidence = parseConfidence,
+      parserVersion = parserVersion,
       needsReview = needsReview,
       isExcludedFromTotals = isExcludedFromTotals,
       linkedTransferGroupId = linkedTransferGroupId,
       isTransferConfirmed = isTransferConfirmed,
       rawSmsId = rawSmsId,
       notes = notes,
+      tags = decodeTags(tagsCsv),
+      receiptImagePath = receiptImagePath,
+      recurringRuleId = recurringRuleId,
+      exchangeRateToEtb = exchangeRateToEtb,
       createdAt = createdAt,
+      syncId = syncId.ifBlank { SyncIds.transactionSyncId(dedupeHash) },
+      clientUpdatedAtMillis = clientUpdatedAtMillis,
+      deletedAtMillis = deletedAtMillis,
+      syncPending = syncPending,
     )
 
   companion object {
+    fun encodeTags(tags: List<String>): String =
+      tags.map { it.trim().replace(",", " ") }.filter { it.isNotEmpty() }.distinct().joinToString(",")
+
+    fun decodeTags(csv: String): List<String> =
+      csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
     fun fromDomain(tx: Transaction): TransactionEntity =
       TransactionEntity(
         id = tx.id,
@@ -149,13 +175,22 @@ data class TransactionEntity(
         billReference = tx.billReference,
         rawSender = tx.rawSender,
         parseConfidence = tx.parseConfidence,
+        parserVersion = tx.parserVersion,
         needsReview = tx.needsReview,
         isExcludedFromTotals = tx.isExcludedFromTotals,
         linkedTransferGroupId = tx.linkedTransferGroupId,
         isTransferConfirmed = tx.isTransferConfirmed,
         rawSmsId = tx.rawSmsId,
         notes = tx.notes,
+        tagsCsv = encodeTags(tx.tags),
+        receiptImagePath = tx.receiptImagePath,
+        recurringRuleId = tx.recurringRuleId,
+        exchangeRateToEtb = tx.exchangeRateToEtb,
         createdAt = tx.createdAt,
+        syncId = tx.syncId.ifBlank { SyncIds.transactionSyncId(tx.dedupeHash) },
+        clientUpdatedAtMillis = tx.clientUpdatedAtMillis,
+        deletedAtMillis = tx.deletedAtMillis,
+        syncPending = tx.syncPending,
       )
   }
 }

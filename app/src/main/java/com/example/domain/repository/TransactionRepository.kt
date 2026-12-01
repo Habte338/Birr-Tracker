@@ -22,6 +22,8 @@ interface TransactionRepository {
     status: RawSmsParseStatus,
     error: String?,
     transactionId: Long?,
+    parserVersion: Int = 1,
+    confidenceLabel: String? = null,
   )
 
   suspend fun findExistingTransaction(referenceId: String?, dedupeHash: String): Transaction?
@@ -60,6 +62,30 @@ interface TransactionRepository {
   )
 
   suspend fun updateNotes(transactionId: Long, notes: String?)
+
+  suspend fun updateTags(transactionId: Long, tags: List<String>)
+
+  suspend fun updateReceiptImagePath(transactionId: Long, receiptImagePath: String?)
+
+  suspend fun updateCurrencyAndRate(
+    transactionId: Long,
+    currency: String,
+    exchangeRateToEtb: BigDecimal?,
+  )
+
+  suspend fun bulkAssignCategory(ids: List<Long>, categoryId: Long)
+
+  suspend fun bulkSetExcluded(ids: List<Long>, excluded: Boolean)
+
+  suspend fun bulkAddTag(ids: List<Long>, tag: String)
+
+  suspend fun softDeleteTransactions(ids: List<Long>)
+
+  suspend fun restoreSoftDeletedTransactions(ids: List<Long>)
+
+  suspend fun approveLowConfidenceTransaction(transactionId: Long, rawSmsId: Long?)
+
+  suspend fun dismissLowConfidenceTransaction(transactionId: Long, rawSmsId: Long?)
 
   suspend fun countTransactions(): Int
 

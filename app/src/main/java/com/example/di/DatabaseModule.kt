@@ -13,9 +13,13 @@ import com.example.data.local.db.dao.AccountDao
 import com.example.data.local.db.dao.BudgetDao
 import com.example.data.local.db.dao.CategoryDao
 import com.example.data.local.db.dao.CategoryRuleDao
+import com.example.data.local.db.dao.EqubDao
 import com.example.data.local.db.dao.LoanDao
 import com.example.data.local.db.dao.RawSmsDao
+import com.example.data.local.db.dao.RecurringRuleDao
+import com.example.data.local.db.dao.SavingsGoalDao
 import com.example.data.local.db.dao.TransactionDao
+import com.example.data.local.db.dao.TransactionSplitDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -53,26 +57,40 @@ object DatabaseModule {
   @Singleton
   fun provideSupportOpenHelperFactory(
     passphraseProvider: DatabasePassphraseProvider,
-  ): SupportSQLiteOpenHelper.Factory {
-    System.loadLibrary("sqlcipher")
-    val passphrase = passphraseProvider.obtainPassphrase()
-    return SupportOpenHelperFactory(passphrase)
+  ): SupportSQLiteOpenHelper.Factory? {
+    return try {
+      System.loadLibrary("sqlcipher")
+      val passphrase = passphraseProvider.obtainPassphrase()
+      SupportOpenHelperFactory(passphrase)
+    } catch (e: Throwable) {
+      android.util.Log.w("DatabaseModule", "SQLCipher native library unavailable, falling back to standard SQLite", e)
+      null
+    }
   }
 
   @Provides
   @Singleton
   fun provideBirrTrackerDatabase(
     @ApplicationContext context: Context,
-    openHelperFactory: SupportSQLiteOpenHelper.Factory,
-  ): BirrTrackerDatabase =
-    Room.databaseBuilder(
+    openHelperFactory: SupportSQLiteOpenHelper.Factory?,
+  ): BirrTrackerDatabase {
+    val builder =
+      Room.databaseBuilder(
         context.applicationContext,
         BirrTrackerDatabase::class.java,
         BirrTrackerDatabase.DATABASE_NAME,
       )
-      .openHelperFactory(openHelperFactory)
-      .addMigrations(BirrTrackerDatabase.MIGRATION_1_2)
+    if (openHelperFactory != null) {
+      builder.openHelperFactory(openHelperFactory)
+    }
+    return builder
+      .addMigrations(
+        BirrTrackerDatabase.MIGRATION_1_2,
+        BirrTrackerDatabase.MIGRATION_2_3,
+        BirrTrackerDatabase.MIGRATION_3_4,
+      )
       .build()
+  }
 
   @Provides fun provideAccountDao(db: BirrTrackerDatabase): AccountDao = db.accountDao()
 
@@ -88,4 +106,15 @@ object DatabaseModule {
   @Provides fun provideBudgetDao(db: BirrTrackerDatabase): BudgetDao = db.budgetDao()
 
   @Provides fun provideLoanDao(db: BirrTrackerDatabase): LoanDao = db.loanDao()
+
+  @Provides
+  fun provideRecurringRuleDao(db: BirrTrackerDatabase): RecurringRuleDao = db.recurringRuleDao()
+
+  @Provides fun provideEqubDao(db: BirrTrackerDatabase): EqubDao = db.equbDao()
+
+  @Provides fun provideSavingsGoalDao(db: BirrTrackerDatabase): SavingsGoalDao = db.savingsGoalDao()
+
+  @Provides
+  fun provideTransactionSplitDao(db: BirrTrackerDatabase): TransactionSplitDao =
+    db.transactionSplitDao()
 }

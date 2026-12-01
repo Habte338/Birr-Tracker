@@ -34,6 +34,8 @@ data class ParsedTransactionDraft(
   val billReference: String? = null,
   val rawSender: String,
   val parseConfidence: ParseConfidence = ParseConfidence.HIGH,
+  val parserVersion: Int = 1,
+  val parseNotes: String? = null,
   val needsReview: Boolean = false,
   val isExplicitInternalTransfer: Boolean = false,
   val suggestedOwnName: String? = null,
@@ -49,6 +51,8 @@ sealed interface ParseResult {
 
 interface TransactionParser {
   val senderType: SenderType
+  val parserVersion: Int
+    get() = 1
 
   fun canHandle(sender: String, normalizedBody: String, configuredSenders: Set<String>): Boolean
 

@@ -3,4 +3,10 @@
     <cache-path
         name="exported_reports"
         path="reports/" />
+    <cache-path
+        name="backups"
+        path="backups/" />
+    <files-path
+        name="receipts"
+        path="receipts/" />
 </paths>

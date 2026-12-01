@@ -42,8 +42,10 @@ class TransactionRepositoryImpl @Inject constructor(
     status: RawSmsParseStatus,
     error: String?,
     transactionId: Long?,
+    parserVersion: Int,
+    confidenceLabel: String?,
   ) {
-    rawSmsDao.updateParseOutcome(rawSmsId, status, error, transactionId)
+    rawSmsDao.updateParseOutcome(rawSmsId, status, error, transactionId, parserVersion, confidenceLabel)
   }
 
   override suspend fun findExistingTransaction(
@@ -120,6 +122,86 @@ class TransactionRepositoryImpl @Inject constructor(
 
   override suspend fun updateNotes(transactionId: Long, notes: String?) {
     transactionDao.updateNotes(transactionId, notes?.trim()?.takeIf { it.isNotEmpty() })
+  }
+
+  override suspend fun updateTags(transactionId: Long, tags: List<String>) {
+    transactionDao.updateTags(transactionId, TransactionEntity.encodeTags(tags))
+  }
+
+  override suspend fun updateReceiptImagePath(transactionId: Long, receiptImagePath: String?) {
+    transactionDao.updateReceiptImagePath(transactionId, receiptImagePath)
+  }
+
+  override suspend fun updateCurrencyAndRate(
+    transactionId: Long,
+    currency: String,
+    exchangeRateToEtb: BigDecimal?,
+  ) {
+    transactionDao.updateCurrencyAndRate(
+      transactionId = transactionId,
+      currency = currency.trim().uppercase().ifEmpty { "ETB" },
+      exchangeRateToEtb = exchangeRateToEtb,
+    )
+  }
+
+  override suspend fun bulkAssignCategory(ids: List<Long>, categoryId: Long) {
+    if (ids.isEmpty()) return
+    transactionDao.bulkAssignCategory(ids, categoryId)
+  }
+
+  override suspend fun bulkSetExcluded(ids: List<Long>, excluded: Boolean) {
+    if (ids.isEmpty()) return
+    transactionDao.bulkSetExcluded(ids, excluded)
+  }
+
+  override suspend fun bulkAddTag(ids: List<Long>, tag: String) {
+    val cleanTag = tag.trim().replace(",", " ")
+    if (ids.isEmpty() || cleanTag.isEmpty()) return
+    val items = transactionDao.findByIds(ids)
+    items.forEach { entity ->
+      val updatedTags = TransactionEntity.decodeTags(entity.tagsCsv) + cleanTag
+      transactionDao.updateTags(entity.id, TransactionEntity.encodeTags(updatedTags))
+    }
+  }
+
+  override suspend fun softDeleteTransactions(ids: List<Long>) {
+    if (ids.isEmpty()) return
+    transactionDao.softDeleteByIds(ids)
+  }
+
+  override suspend fun restoreSoftDeletedTransactions(ids: List<Long>) {
+    if (ids.isEmpty()) return
+    transactionDao.restoreSoftDeletedByIds(ids)
+  }
+
+  override suspend fun approveLowConfidenceTransaction(transactionId: Long, rawSmsId: Long?) {
+    val tx = transactionDao.findById(transactionId)
+    val keepExcluded = tx?.type == com.example.domain.model.TransactionType.OWN_ACCOUNT_TRANSFER
+    transactionDao.resolveLowConfidence(transactionId, excluded = keepExcluded)
+    if (rawSmsId != null) {
+      rawSmsDao.updateParseOutcome(
+        id = rawSmsId,
+        status = RawSmsParseStatus.PARSED,
+        error = null,
+        transactionId = transactionId,
+        parserVersion = tx?.parserVersion ?: 1,
+        confidenceLabel = "APPROVED",
+      )
+    }
+  }
+
+  override suspend fun dismissLowConfidenceTransaction(transactionId: Long, rawSmsId: Long?) {
+    transactionDao.resolveLowConfidence(transactionId, excluded = true)
+    if (rawSmsId != null) {
+      rawSmsDao.updateParseOutcome(
+        id = rawSmsId,
+        status = RawSmsParseStatus.IGNORED_OTP_OR_PROMO,
+        error = "Dismissed from review queue",
+        transactionId = transactionId,
+        parserVersion = 1,
+        confidenceLabel = "DISMISSED",
+      )
+    }
   }
 
   override suspend fun countTransactions(): Int = transactionDao.count()

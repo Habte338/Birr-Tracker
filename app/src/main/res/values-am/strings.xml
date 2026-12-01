@@ -45,8 +45,10 @@
     <string name="identity_settings_title">የእኔ ስልክ ቁጥሮች እና ስሞች</string>
 
     <!-- Sync & Gemini AI -->
-    <string name="cloud_sync_title">የFirestore ክላውድ ምትኬ</string>
-    <string name="action_sync_cloud">መዝገብ ወደ ክላውድ አስቀምጥ</string>
+    <string name="cloud_sync_title">የGoogle ክላውድ ምትኬ እና ማመሳሰያ</string>
+    <string name="action_sync_cloud">አሁን አስምር</string>
+    <string name="cloud_sync_restoring">የክላውድ ምትኬዎ እየተመለሰ ነው…</string>
+    <string name="cloud_sync_privacy_note">ምድቦች፣ ደንቦች፣ ሂሳቦች፣ ግብይቶች፣ በጀቶች፣ ብድሮች እና ቅንብሮች በራስ-ሰር ይቀመጣሉ። ጥሬ ኤስኤምኤስ፣ PIN እና የAI ቁልፎች በመሳሪያዎ ላይ ብቻ ይቀራሉ።</string>
     <string name="gemini_insights_title">የGemini ወጪ ትንታኔ</string>
     <string name="action_ask_gemini">Gemini ን ጠይቅ</string>
 

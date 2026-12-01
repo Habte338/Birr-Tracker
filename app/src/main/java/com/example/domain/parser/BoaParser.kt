@@ -11,6 +11,7 @@ import java.util.Locale
 class BoaParser : TransactionParser {
 
   override val senderType: SenderType = SenderType.BOA
+  override val parserVersion: Int = 2
 
   override fun canHandle(
     sender: String,
@@ -110,6 +111,7 @@ class BoaParser : TransactionParser {
         receiptUrl = receiptUrl,
         rawSender = sender,
         parseConfidence = if (referenceId != null) ParseConfidence.HIGH else ParseConfidence.MEDIUM,
+        parserVersion = parserVersion,
         needsReview = needsReview,
         isExplicitInternalTransfer = isInternalKeyword,
         suggestedOwnName = suggestedOwnName,

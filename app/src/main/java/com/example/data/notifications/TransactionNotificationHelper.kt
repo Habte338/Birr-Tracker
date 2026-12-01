@@ -47,6 +47,37 @@ class TransactionNotificationHelper @Inject constructor(
       ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
 
+  fun showQuickAddCashNotification() {
+    if (!hasNotificationPermission()) return
+    ensureChannels()
+
+    val intent = Intent(context, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      putExtra("EXTRA_START_DESTINATION", "cash_log")
+    }
+    val pendingIntent = PendingIntent.getActivity(
+      context,
+      9901,
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    val notification = NotificationCompat.Builder(context, CHANNEL_TRANSACTIONS)
+      .setSmallIcon(R.drawable.ic_budget_alert)
+      .setContentTitle("Quick Cash Log")
+      .setContentText("Tap to record a cash expense instantly in Birr Tracker.")
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setOngoing(true)
+      .setContentIntent(pendingIntent)
+      .build()
+
+    runCatching { NotificationManagerCompat.from(context).notify(99_001, notification) }
+  }
+
+  fun dismissQuickAddCashNotification() {
+    runCatching { NotificationManagerCompat.from(context).cancel(99_001) }
+  }
+
   fun notifyTransactionPerformed(info: ImportedTransactionAlertInfo) {
     if (!hasNotificationPermission()) return
     ensureChannels()

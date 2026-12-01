@@ -1,5 +1,6 @@
 package com.example.ui.phase2
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,10 +11,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -38,9 +44,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.ai.AiProvider
 import com.example.data.ai.AiStreamState
@@ -49,6 +54,9 @@ import com.example.ui.theme.BirrCard
 import com.example.ui.theme.SemanticExpense
 import com.example.ui.theme.SemanticIncome
 import com.example.ui.theme.SemanticTransfer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,63 +78,181 @@ fun ReviewSyncAiTab(
     modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    // Cloud Firestore Backup Card
+    // Cloud Firestore Backup & Auto-Sync Card
     BirrCard(
       modifier = Modifier.fillMaxWidth(),
     ) {
+      val syncState = state.actions.cloudSyncState
+      val isBusy = syncState is CloudSyncUiState.Syncing || syncState is CloudSyncUiState.Restoring
+      val (badgeLabel, badgeContainer, badgeContent) =
+        when (syncState) {
+          is CloudSyncUiState.Restoring ->
+            Triple(
+              "Restoring…",
+              MaterialTheme.colorScheme.primaryContainer,
+              MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+          is CloudSyncUiState.Syncing ->
+            Triple(
+              "Syncing…",
+              MaterialTheme.colorScheme.primaryContainer,
+              MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+          is CloudSyncUiState.OfflineQueued ->
+            Triple(
+              "Offline (${syncState.pendingCount} queued)",
+              MaterialTheme.colorScheme.secondaryContainer,
+              MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+          is CloudSyncUiState.Error ->
+            Triple(
+              "Sync issue",
+              MaterialTheme.colorScheme.errorContainer,
+              MaterialTheme.colorScheme.onErrorContainer,
+            )
+          else ->
+            if (state.pendingSyncCount > 0) {
+              Triple(
+                "${state.pendingSyncCount} pending",
+                MaterialTheme.colorScheme.secondaryContainer,
+                MaterialTheme.colorScheme.onSecondaryContainer,
+              )
+            } else {
+              Triple(
+                "Auto-sync on",
+                SemanticIncome.copy(alpha = 0.14f),
+                SemanticIncome,
+              )
+            }
+        }
+
       Column(
         modifier = Modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Row(
+          modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Icon(Icons.Filled.CloudUpload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-          Text(
-            text = stringResource(R.string.cloud_sync_title),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() },
-          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            Icon(
+              imageVector =
+                when (syncState) {
+                  is CloudSyncUiState.OfflineQueued -> Icons.Filled.CloudOff
+                  is CloudSyncUiState.Syncing,
+                  is CloudSyncUiState.Restoring -> Icons.Filled.CloudSync
+                  is CloudSyncUiState.Error -> Icons.Filled.Warning
+                  else -> Icons.Filled.CloudDone
+                },
+              contentDescription = null,
+              tint =
+                if (syncState is CloudSyncUiState.Error) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = stringResource(R.string.cloud_sync_title),
+              style = MaterialTheme.typography.titleMedium,
+              modifier = Modifier.semantics { heading() },
+            )
+          }
+          Surface(
+            color = badgeContainer,
+            shape = RoundedCornerShape(999.dp),
+            modifier = Modifier.testTag("cloud_sync_status_badge"),
+          ) {
+            Text(
+              text = badgeLabel,
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = badgeContent,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+          }
         }
+
+        val lastSyncedLabel =
+          remember(state.lastCloudSyncAtMillis) {
+            if (state.lastCloudSyncAtMillis > 0L) {
+              val fmt = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+              "Last synced: ${fmt.format(Date(state.lastCloudSyncAtMillis))}"
+            } else {
+              "Initial backup pending"
+            }
+          }
         Text(
-          text = "Live Firestore backup for user ${currentUserId.take(8)}… · Cloud accounts: ${state.cloudAccountsCount} · Cloud transactions: ${state.cloudTransactionsCount}",
+          text = "Account ${currentUserId.take(8)}… · $lastSyncedLabel",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.fillMaxWidth().testTag("cloud_sync_counts_row"),
+        ) {
+          CloudMetricPill(label = "Categories", count = state.cloudCategoriesCount)
+          CloudMetricPill(label = "Rules", count = state.cloudRulesCount)
+          CloudMetricPill(label = "Accounts", count = state.cloudAccountsCount)
+          CloudMetricPill(label = "Entries", count = state.cloudTransactionsCount)
+          CloudMetricPill(label = "Budgets", count = state.cloudBudgetsCount)
+          CloudMetricPill(label = "Loans", count = state.cloudLoansCount)
+        }
+
+        Text(
+          text = stringResource(R.string.cloud_sync_privacy_note),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         Button(
           onClick = { onSyncCloud(currentUserId) },
-          enabled = state.actions.cloudSyncState !is CloudSyncUiState.Syncing,
+          enabled = !isBusy,
           modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sync_cloud_button"),
         ) {
-          if (state.actions.cloudSyncState is CloudSyncUiState.Syncing) {
+          if (isBusy) {
             CircularProgressIndicator(
               modifier = Modifier.size(18.dp),
               strokeWidth = 2.dp,
               color = MaterialTheme.colorScheme.onPrimary,
             )
           } else {
+            Icon(
+              imageVector = Icons.Filled.CloudUpload,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp).padding(end = 4.dp),
+            )
             Text(stringResource(R.string.action_sync_cloud))
           }
         }
 
         val syncFeedback =
-          when (val sync = state.actions.cloudSyncState) {
-            is CloudSyncUiState.Success ->
-              "Synced ${sync.result.accountsSynced} accounts and ${sync.result.transactionsSynced} parsed entries to Firestore."
-            is CloudSyncUiState.Error -> sync.message
+          when (syncState) {
+            is CloudSyncUiState.Success -> {
+              val r = syncState.result
+              buildString {
+                append("Synced ${r.categoriesSynced} categories, ${r.rulesSynced} rules, ${r.accountsSynced} accounts, ${r.transactionsSynced} entries, ${r.budgetsSynced} budgets, ${r.loansSynced} loans.")
+                if (r.restoredCount > 0) append(" (${r.restoredCount} restored from cloud)")
+              }
+            }
+            is CloudSyncUiState.OfflineQueued ->
+              "Waiting for internet — ${syncState.pendingCount} local change(s) will upload automatically when connected."
+            is CloudSyncUiState.Error -> syncState.message
             else -> state.cloudListenerError
           }
         val isSyncError =
-          state.actions.cloudSyncState is CloudSyncUiState.Error || state.cloudListenerError != null
+          syncState is CloudSyncUiState.Error || state.cloudListenerError != null
         if (syncFeedback != null) {
           Surface(
             color =
               if (isSyncError) MaterialTheme.colorScheme.errorContainer
-              else MaterialTheme.colorScheme.primaryContainer,
+              else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("cloud_sync_feedback"),
           ) {
             Text(
               text = syncFeedback,
@@ -445,6 +571,33 @@ fun ReviewSyncAiTab(
           }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun CloudMetricPill(label: String, count: Int) {
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+    shape = RoundedCornerShape(10.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Text(
+        text = count.toString(),
+        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+      )
     }
   }
 }
