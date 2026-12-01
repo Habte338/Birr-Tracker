@@ -513,10 +513,10 @@ fun Phase3ShellScreen(
                   when (moreSubScreen) {
                     "security" -> SecuritySettingsTab(
                       state = uiState,
-                      onSavePin = viewModel::saveAppPin,
+                      onSavePin = viewModel::configureAppPin,
                       onRemovePin = viewModel::removeAppPin,
-                      onToggleAppLock = viewModel::toggleAppLockEnabled,
-                      onToggleBiometric = viewModel::setBiometricEnabled,
+                      onToggleAppLock = viewModel::setAppLockEnabled,
+                      onToggleBiometric = viewModel::setBiometricUnlockEnabled,
                       onToggleFlagSecure = viewModel::setFlagSecureEnabled,
                       onSelectAutoLockTimeout = viewModel::setAutoLockTimeoutSeconds,
                       onLockNow = onLockNow,
