@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -47,13 +48,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -66,6 +74,7 @@ import com.example.domain.model.Account
 import com.example.domain.model.Category
 import com.example.domain.model.TransactionType
 import com.example.ui.phase3.VoiceEntryUiState
+import com.example.ui.theme.LocalReduceMotion
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -81,6 +90,7 @@ fun VoiceEntrySheet(
   onResetState: () -> Unit,
   onCreateCategoryAndSelect: (String, (Long) -> Unit) -> Unit = { _, _ -> },
   onOfflineQuickFill: ((String) -> Unit)? = null,
+  voiceAmplitude: Int = 0,
   onConfirmSave: (
     accountId: Long?,
     type: TransactionType,
@@ -92,6 +102,7 @@ fun VoiceEntrySheet(
   ) -> String?,
 ) {
   val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
   var hasMicPermission by remember {
@@ -235,6 +246,10 @@ fun VoiceEntrySheet(
                   color = MaterialTheme.colorScheme.onErrorContainer,
                 )
               }
+              LiveVoiceWaveform(
+                amplitude = voiceAmplitude,
+                modifier = Modifier.fillMaxWidth().height(42.dp).testTag("live_voice_waveform"),
+              )
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -371,6 +386,7 @@ fun VoiceEntrySheet(
           onConfirmSave = { accId, type, amountText, catId, counterparty, notes, conf ->
             val err = onConfirmSave(accId, type, amountText, catId, counterparty, notes, conf)
             if (err == null) {
+              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
               onDismiss()
             }
             err
@@ -639,6 +655,44 @@ private fun VoiceConfirmationCard(
           Text(stringResource(R.string.action_confirm_voice_entry))
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun LiveVoiceWaveform(
+  amplitude: Int,
+  modifier: Modifier = Modifier,
+) {
+  val reduceMotion = LocalReduceMotion.current
+  val barCount = 24
+  val levels = remember { mutableStateListOf<Float>().apply { repeat(barCount) { add(0.18f) } } }
+
+  LaunchedEffect(amplitude, reduceMotion) {
+    if (reduceMotion) return@LaunchedEffect
+    val normalized = (amplitude.coerceIn(0, 16_000) / 16_000f).coerceIn(0.14f, 1.0f)
+    if (levels.isNotEmpty()) {
+      levels.removeAt(0)
+      levels.add(normalized)
+    }
+  }
+
+  val barColor = MaterialTheme.colorScheme.error
+  Canvas(modifier = modifier) {
+    val gap = 4.dp.toPx()
+    val totalGap = gap * (barCount - 1)
+    val barWidth = ((size.width - totalGap) / barCount).coerceAtLeast(3f)
+    val maxHeight = size.height
+    levels.forEachIndexed { idx, level ->
+      val barHeight = (maxHeight * level).coerceAtLeast(maxHeight * 0.16f)
+      val x = idx * (barWidth + gap)
+      val y = (maxHeight - barHeight) / 2f
+      drawRoundRect(
+        color = barColor.copy(alpha = 0.45f + 0.55f * level),
+        topLeft = Offset(x, y),
+        size = Size(barWidth, barHeight),
+        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+      )
     }
   }
 }

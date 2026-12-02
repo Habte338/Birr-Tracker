@@ -20,7 +20,9 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,6 +34,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,8 +73,10 @@ fun ReviewSyncAiTab(
   modifier: Modifier = Modifier,
   activeAiLabel: String = "Gemini (${AiProvider.GEMINI_FIREBASE_FREE_MODEL})",
   onOpenAiSettings: (() -> Unit)? = null,
+  onBuildPayloadPreview: ((String) -> String)? = null,
 ) {
   var geminiPrompt by remember { mutableStateOf("Summarize my imported ETB balances, total fees, and transfers.") }
+  var payloadPreviewDialogText by remember { mutableStateOf<String?>(null) }
   val categoriesById = remember(state.categories) { state.categories.associateBy { it.id } }
 
   Column(
@@ -329,15 +334,32 @@ fun ReviewSyncAiTab(
           modifier = Modifier.fillMaxWidth().testTag("gemini_prompt_input"),
         )
 
-        OutlinedButton(
-          onClick = { onAskGemini(geminiPrompt) },
-          enabled = state.actions.aiInsightState !is AiStreamState.Loading,
-          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("ask_gemini_button"),
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          if (state.actions.aiInsightState is AiStreamState.Loading) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-          } else {
-            Text(stringResource(R.string.action_ask_gemini))
+          if (onBuildPayloadPreview != null) {
+            OutlinedButton(
+              onClick = { payloadPreviewDialogText = onBuildPayloadPreview(geminiPrompt) },
+              modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("preview_ai_payload_btn"),
+            ) {
+              Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+              Text(" Payload")
+            }
+          }
+          OutlinedButton(
+            onClick = { onAskGemini(geminiPrompt) },
+            enabled = state.actions.aiInsightState !is AiStreamState.Loading,
+            modifier =
+              Modifier.weight(if (onBuildPayloadPreview != null) 1.6f else 1f)
+                .heightIn(min = 48.dp)
+                .testTag("ask_gemini_button"),
+          ) {
+            if (state.actions.aiInsightState is AiStreamState.Loading) {
+              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+              Text(stringResource(R.string.action_ask_gemini))
+            }
           }
         }
 
@@ -572,6 +594,25 @@ fun ReviewSyncAiTab(
         }
       }
     }
+  }
+
+  payloadPreviewDialogText?.let { payloadText ->
+    AlertDialog(
+      onDismissRequest = { payloadPreviewDialogText = null },
+      title = { Text("Exact Data Sent to AI") },
+      text = {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+          Text(
+            text = payloadText,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier.testTag("dialog_ai_payload_preview_text"),
+          )
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = { payloadPreviewDialogText = null }) { Text("Close") }
+      },
+    )
   }
 }
 

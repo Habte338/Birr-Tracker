@@ -1,8 +1,10 @@
 package com.example.ui.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,7 @@ object BirrSpacing {
 /**
  * Clean, modern rounded card with subtle ambient shadow and hairline border.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BirrCard(
   modifier: Modifier = Modifier,
@@ -52,6 +55,7 @@ fun BirrCard(
   shape: Shape = RoundedCornerShape(20.dp),
   shadowElevation: Dp = 2.dp,
   onClick: (() -> Unit)? = null,
+  onLongClick: (() -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val cardShapeModifier =
@@ -65,10 +69,14 @@ fun BirrCard(
       .clip(shape)
 
   val surfaceModifier =
-    if (onClick != null) {
-      cardShapeModifier.clickable(onClick = onClick)
-    } else {
-      cardShapeModifier
+    when {
+      onLongClick != null ->
+        cardShapeModifier.combinedClickable(
+          onClick = onClick ?: {},
+          onLongClick = onLongClick,
+        )
+      onClick != null -> cardShapeModifier.clickable(onClick = onClick)
+      else -> cardShapeModifier
     }
 
   Surface(

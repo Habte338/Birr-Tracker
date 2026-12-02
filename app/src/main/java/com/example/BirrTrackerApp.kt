@@ -8,11 +8,17 @@ import com.example.data.local.preferences.UserPreferencesRepository
 import com.example.data.notifications.LoanReminderScheduler
 import com.example.data.notifications.SummaryScheduler
 import com.example.domain.repository.CategoryRepository
+import com.example.domain.repository.TransactionRepository
+import com.example.widget.BirrSummaryWidgetProvider
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -22,6 +28,8 @@ class BirrTrackerApp : Application(), Configuration.Provider {
   @Inject lateinit var workerFactory: HiltWorkerFactory
 
   @Inject lateinit var categoryRepository: CategoryRepository
+
+  @Inject lateinit var transactionRepository: TransactionRepository
 
   @Inject lateinit var preferencesRepository: UserPreferencesRepository
 
@@ -34,6 +42,7 @@ class BirrTrackerApp : Application(), Configuration.Provider {
   override val workManagerConfiguration: Configuration
     get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
+  @OptIn(FlowPreview::class)
   override fun onCreate() {
     super.onCreate()
     applicationScope.launch {
@@ -48,6 +57,23 @@ class BirrTrackerApp : Application(), Configuration.Provider {
           loanReminderScheduler.syncSchedule(notifPrefs.weeklyLoanRemindersEnabled)
         }
         .onFailure { SecureLogger.e("AppInit", "Failed seeding defaults or schedules", it) }
+    }
+    applicationScope.launch {
+      runCatching {
+        combine(
+            transactionRepository.observeAllTransactions(),
+            preferencesRepository.usdExchangeRateToEtb,
+          ) { txs, usdRate -> txs to usdRate }
+          .debounce(250L)
+          .collectLatest { (txs, usdRate) ->
+            BirrSummaryWidgetProvider.updateWidgetsWithTransactions(
+              context = this@BirrTrackerApp,
+              transactions = txs,
+              usdRateToEtb = usdRate,
+            )
+          }
+      }
+        .onFailure { SecureLogger.w("AppInit", "Widget reactive refresh observer stopped", it) }
     }
   }
 }

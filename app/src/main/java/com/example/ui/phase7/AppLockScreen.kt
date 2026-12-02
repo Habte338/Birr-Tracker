@@ -1,5 +1,11 @@
 package com.example.ui.phase7
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -37,9 +43,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -51,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.security.BiometricHardwareStatus
 import com.example.core.security.PinHashManager
+import com.example.ui.theme.LocalReduceMotion
 
 @Composable
 fun AppLockScreen(
@@ -124,27 +134,69 @@ fun AppLockScreen(
           )
         }
 
-        // PIN Dots Row
+        // Animated PIN Dots Row (spring pop, color transition & error shake)
+        val reduceMotion = LocalReduceMotion.current
+        val shakeOffset = remember { Animatable(0f) }
+        LaunchedEffect(state.failedAttempts, state.errorMessage) {
+          if (!reduceMotion && state.errorMessage != null && state.failedAttempts > 0) {
+            listOf(-18f, 18f, -12f, 12f, -6f, 0f).forEach { target ->
+              shakeOffset.animateTo(target, animationSpec = tween(durationMillis = 45))
+            }
+          }
+        }
         Row(
-          modifier = Modifier.padding(vertical = 6.dp).testTag("pin_dots_row"),
+          modifier =
+            Modifier.padding(vertical = 6.dp)
+              .graphicsLayer { translationX = shakeOffset.value }
+              .testTag("pin_dots_row"),
           horizontalArrangement = Arrangement.spacedBy(14.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           repeat(pinLength) { index ->
             val filled = index < state.enteredPin.length
+            val hasError = state.errorMessage != null && state.enteredPin.isEmpty()
+            val dotScale by
+              animateFloatAsState(
+                targetValue = if (reduceMotion) 1f else if (filled) 1.22f else 0.92f,
+                animationSpec =
+                  if (reduceMotion) tween(0)
+                  else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "pinDotScale_$index",
+              )
+            val fillColor by
+              animateColorAsState(
+                targetValue =
+                  when {
+                    filled -> MaterialTheme.colorScheme.primary
+                    hasError -> MaterialTheme.colorScheme.errorContainer
+                    else -> MaterialTheme.colorScheme.surface
+                  },
+                animationSpec = tween(durationMillis = if (reduceMotion) 0 else 160),
+                label = "pinDotFill_$index",
+              )
+            val borderColor by
+              animateColorAsState(
+                targetValue =
+                  when {
+                    filled -> MaterialTheme.colorScheme.primary
+                    hasError -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.outline
+                  },
+                animationSpec = tween(durationMillis = if (reduceMotion) 0 else 160),
+                label = "pinDotBorder_$index",
+              )
             Box(
               modifier =
                 Modifier.size(18.dp)
+                  .graphicsLayer {
+                    scaleX = dotScale
+                    scaleY = dotScale
+                  }
                   .clip(CircleShape)
-                  .background(
-                    if (filled) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surface
-                  )
+                  .background(fillColor)
                   .border(
                     width = 2.dp,
-                    color =
-                      if (filled) MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.outline,
+                    color = borderColor,
                     shape = CircleShape,
                   )
             )

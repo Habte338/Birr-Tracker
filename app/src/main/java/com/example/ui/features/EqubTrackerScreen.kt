@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,6 +60,7 @@ fun EqubTrackerScreen(
   modifier: Modifier = Modifier,
 ) {
   BackHandler { onBack() }
+  val haptics = LocalHapticFeedback.current
 
   var showCreateDialog by remember { mutableStateOf(false) }
   var nameInput by remember { mutableStateOf("") }
@@ -137,6 +140,7 @@ fun EqubTrackerScreen(
                   val mem = membersInput.toIntOrNull() ?: 10
                   val trn = turnInput.toIntOrNull() ?: 1
                   if (amt > BigDecimal.ZERO) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onCreateGroup(nameInput, amt, "ETB", mem, trn, EqubFrequency.MONTHLY, System.currentTimeMillis() + 30L*24*3600*1000L, null)
                     nameInput = ""
                     amountInput = ""
@@ -198,14 +202,20 @@ fun EqubTrackerScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               OutlinedButton(
-                onClick = { onLogContribution(group, true, null, null) },
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onLogContribution(group, true, null, null)
+                },
                 modifier = Modifier.weight(1f).testTag("equb_contrib_${group.id}"),
               ) {
                 Text("Log Contribution")
               }
               if (!group.hasReceivedPayout) {
                 Button(
-                  onClick = { onMarkPayout(group, true, null) },
+                  onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onMarkPayout(group, true, null)
+                  },
                   modifier = Modifier.weight(1f).testTag("equb_payout_${group.id}"),
                 ) {
                   Text("Receive Payout")

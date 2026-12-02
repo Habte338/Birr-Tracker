@@ -81,6 +81,9 @@ class VoiceAudioRecorder @Inject constructor(
     }
   }
 
+  fun currentAmplitude(): Int =
+    runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+
   fun cancelRecording() {
     cleanupLocked()
   }

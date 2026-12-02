@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,6 +60,7 @@ fun RecurringBillsScreen(
   modifier: Modifier = Modifier,
 ) {
   BackHandler { onBack() }
+  val haptics = LocalHapticFeedback.current
 
   var showCreateDialog by remember { mutableStateOf(false) }
   var titleInput by remember { mutableStateOf("") }
@@ -115,6 +118,7 @@ fun RecurringBillsScreen(
                 onClick = {
                   val amt = Money.parseEtb(amountInput) ?: BigDecimal.ZERO
                   if (titleInput.isNotBlank() && amt > BigDecimal.ZERO) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onCreateRule(
                       titleInput, amt, "ETB", TransactionType.EXPENSE, null, null,
                       RecurringFrequency.MONTHLY, 30, System.currentTimeMillis() + 15L*24*3600*1000L, 2, null
@@ -171,13 +175,19 @@ fun RecurringBillsScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               Button(
-                onClick = { onLogNow(rule) },
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onLogNow(rule)
+                },
                 modifier = Modifier.weight(1f).testTag("recurring_log_${rule.id}"),
               ) {
                 Text("Log Payment Now")
               }
               OutlinedButton(
-                onClick = { onDeleteRule(rule.id) },
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onDeleteRule(rule.id)
+                },
                 modifier = Modifier.testTag("recurring_delete_${rule.id}"),
               ) {
                 Text("Delete")

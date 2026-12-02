@@ -63,6 +63,7 @@ class UserPreferencesRepository @Inject constructor(
         revealedBalanceKeys = prefs[KEY_REVEALED_BALANCE_KEYS] ?: emptySet(),
         themeMode = AppThemeMode.fromStorageKey(prefs[KEY_THEME_MODE]),
         appLanguage = AppLanguage.fromStorageKey(prefs[KEY_APP_LANGUAGE]),
+        reduceMotionEnabled = prefs[KEY_REDUCE_MOTION_ENABLED] ?: false,
       )
     }
 
@@ -315,6 +316,12 @@ class UserPreferencesRepository @Inject constructor(
     }
   }
 
+  suspend fun setReduceMotionEnabled(enabled: Boolean) {
+    dataStore.edit { prefs ->
+      prefs[KEY_REDUCE_MOTION_ENABLED] = enabled
+    }
+  }
+
   suspend fun setAutoScanOnOpenEnabled(enabled: Boolean) {
     dataStore.edit { prefs ->
       prefs[KEY_AUTO_SCAN_ON_OPEN] = enabled
@@ -474,5 +481,6 @@ class UserPreferencesRepository @Inject constructor(
     val KEY_RECENT_CASH_CAT_IDS = stringPreferencesKey("recent_cash_category_ids")
     val KEY_AI_OPT_OUT_PROVIDERS = stringSetPreferencesKey("ai_opt_out_providers")
     val KEY_QUICK_ADD_NOTIFICATION = booleanPreferencesKey("quick_add_notification_enabled")
+    val KEY_REDUCE_MOTION_ENABLED = booleanPreferencesKey("reduce_motion_enabled")
   }
 }

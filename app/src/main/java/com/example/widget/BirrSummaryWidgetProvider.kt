@@ -3,45 +3,180 @@ package com.example.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
+import com.example.data.local.db.dao.TransactionDao
+import com.example.data.local.preferences.UserPreferencesRepository
+import com.example.domain.model.Money
+import com.example.domain.model.Transaction
+import com.example.domain.model.TransactionType
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface BirrWidgetEntryPoint {
+  fun transactionDao(): TransactionDao
+
+  fun preferencesRepository(): UserPreferencesRepository
+}
+
+object WidgetSpendCalculator {
+  private val addisZone: ZoneId = ZoneId.of("Africa/Addis_Ababa")
+
+  /**
+   * Computes today's total spend in ETB without exposing any account balance.
+   * Excludes own-account transfers and explicitly excluded entries.
+   */
+  fun computeTodaySpendEtb(
+    transactions: List<Transaction>,
+    nowMillis: Long = System.currentTimeMillis(),
+    usdRateToEtb: BigDecimal = Money.DEFAULT_USD_RATE_ETB,
+  ): BigDecimal {
+    val today: LocalDate = Instant.ofEpochMilli(nowMillis).atZone(addisZone).toLocalDate()
+    val total =
+      transactions
+        .asSequence()
+        .filter { !it.isExcludedFromTotals && it.type != TransactionType.OWN_ACCOUNT_TRANSFER }
+        .filter { it.type == TransactionType.EXPENSE || it.type == TransactionType.TRANSFER_OUT }
+        .filter { Instant.ofEpochMilli(it.timestamp).atZone(addisZone).toLocalDate() == today }
+        .fold(Money.ZERO) { acc, tx -> acc + tx.etbEquivalentTotal(usdRateToEtb) }
+    return Money.normalizeScale(total)
+  }
+}
 
 class BirrSummaryWidgetProvider : AppWidgetProvider() {
+
   override fun onUpdate(
     context: Context,
     appWidgetManager: AppWidgetManager,
     appWidgetIds: IntArray,
   ) {
-    for (appWidgetId in appWidgetIds) {
-      updateAppWidget(context, appWidgetManager, appWidgetId)
+    val pendingResult = goAsync()
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+      try {
+        val (transactions, usdRate) =
+          runCatching {
+            val entryPoint =
+              EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                BirrWidgetEntryPoint::class.java,
+              )
+            val txs = entryPoint.transactionDao().observeAll().first().map { it.toDomain() }
+            val rate = entryPoint.preferencesRepository().usdExchangeRateToEtb.first()
+            txs to rate
+          }
+            .getOrDefault(emptyList<Transaction>() to Money.DEFAULT_USD_RATE_ETB)
+
+        updateWidgetsWithTransactions(
+          context = context,
+          transactions = transactions,
+          usdRateToEtb = usdRate,
+          appWidgetManager = appWidgetManager,
+          targetWidgetIds = appWidgetIds,
+        )
+      } finally {
+        pendingResult?.finish()
+      }
     }
   }
 
   companion object {
+    const val EXTRA_START_DESTINATION = "EXTRA_START_DESTINATION"
+    const val DEST_QUICK_CASH = "cash_log"
+
+    fun buildRemoteViews(
+      context: Context,
+      appWidgetId: Int,
+      todaySpendEtb: BigDecimal,
+    ): RemoteViews {
+      val openAppIntent =
+        Intent(context, MainActivity::class.java).apply {
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+      val openAppPendingIntent =
+        PendingIntent.getActivity(
+          context,
+          appWidgetId * 10 + 1,
+          openAppIntent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+      val quickCashIntent =
+        Intent(context, MainActivity::class.java).apply {
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+          putExtra(EXTRA_START_DESTINATION, DEST_QUICK_CASH)
+        }
+      val quickCashPendingIntent =
+        PendingIntent.getActivity(
+          context,
+          appWidgetId * 10 + 2,
+          quickCashIntent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+      return RemoteViews(context.packageName, R.layout.widget_birr_summary).apply {
+        setTextViewText(R.id.widgetTitleText, "Birr Tracker · Today Spend")
+        setTextViewText(R.id.widgetTodaySpendText, Money.formatEtb(todaySpendEtb))
+        setTextViewText(R.id.widgetSubtitleText, "Balances hidden for privacy")
+        setTextViewText(R.id.widgetQuickCashButton, "+ Quick Cash")
+        setOnClickPendingIntent(R.id.widgetRootLayout, openAppPendingIntent)
+        setOnClickPendingIntent(R.id.widgetQuickCashButton, quickCashPendingIntent)
+      }
+    }
+
+    fun updateWidgetsWithTransactions(
+      context: Context,
+      transactions: List<Transaction>,
+      usdRateToEtb: BigDecimal = Money.DEFAULT_USD_RATE_ETB,
+      appWidgetManager: AppWidgetManager = AppWidgetManager.getInstance(context),
+      targetWidgetIds: IntArray? = null,
+      nowMillis: Long = System.currentTimeMillis(),
+    ) {
+      val ids =
+        targetWidgetIds
+          ?: runCatching {
+              appWidgetManager.getAppWidgetIds(
+                ComponentName(context, BirrSummaryWidgetProvider::class.java)
+              )
+            }
+            .getOrDefault(intArrayOf())
+      if (ids.isEmpty()) return
+
+      val todaySpend =
+        WidgetSpendCalculator.computeTodaySpendEtb(
+          transactions = transactions,
+          nowMillis = nowMillis,
+          usdRateToEtb = usdRateToEtb,
+        )
+      for (appWidgetId in ids) {
+        val views = buildRemoteViews(context, appWidgetId, todaySpend)
+        appWidgetManager.updateAppWidget(appWidgetId, views)
+      }
+    }
+
     fun updateAppWidget(
       context: Context,
       appWidgetManager: AppWidgetManager,
       appWidgetId: Int,
+      todaySpendEtb: BigDecimal = Money.ZERO,
     ) {
-      val intent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-      }
-      val pendingIntent = PendingIntent.getActivity(
-        context,
-        appWidgetId,
-        intent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-      )
-
-      val views = RemoteViews(context.packageName, R.layout.widget_birr_summary).apply {
-        setTextViewText(R.id.widgetTitleText, "Birr Tracker")
-        setTextViewText(R.id.widgetSubtitleText, "Tap to open encrypted vault")
-        setOnClickPendingIntent(R.id.widgetRootLayout, pendingIntent)
-      }
-
+      val views = buildRemoteViews(context, appWidgetId, todaySpendEtb)
       appWidgetManager.updateAppWidget(appWidgetId, views)
     }
   }

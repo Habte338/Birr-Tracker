@@ -31,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.firebase.configureAppCheck
+import com.example.core.security.AppLanguage
 import com.example.core.security.AppThemeMode
 import com.example.core.security.BiometricPromptHelper
 import com.example.core.security.createSafeLocalizedContext
@@ -40,6 +41,7 @@ import com.example.ui.phase3.Phase3ShellScreen
 import com.example.ui.phase7.AppLockScreen
 import com.example.ui.phase7.AppLockViewModel
 import com.example.ui.theme.BirrTrackerTheme
+import com.example.widget.BirrSummaryWidgetProvider
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -47,16 +49,19 @@ import com.google.firebase.auth.auth
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
 
   private val appLockViewModel: AppLockViewModel by viewModels()
+  private val startDestinationFlow = MutableStateFlow<String?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     configureAppCheck(this, intent)
+    updateStartDestinationFromIntent(intent)
     window.setFlags(
       WindowManager.LayoutParams.FLAG_SECURE,
       WindowManager.LayoutParams.FLAG_SECURE,
@@ -64,6 +69,7 @@ class MainActivity : FragmentActivity() {
     enableEdgeToEdge()
     setContent {
       val lockState by appLockViewModel.uiState.collectAsStateWithLifecycle()
+      val pendingDestination by startDestinationFlow.collectAsStateWithLifecycle()
       val isDarkTheme =
         when (lockState.securityConfig.themeMode) {
           AppThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -81,10 +87,16 @@ class MainActivity : FragmentActivity() {
         LocalContext provides localizedContext,
         LocalConfiguration provides localizedContext.resources.configuration,
       ) {
-        BirrTrackerTheme(darkTheme = isDarkTheme) {
+        BirrTrackerTheme(
+          darkTheme = isDarkTheme,
+          isAmharic = lockState.securityConfig.appLanguage == AppLanguage.AMHARIC,
+          reduceMotionOverride = lockState.securityConfig.reduceMotionEnabled,
+        ) {
           AppNavigation(
             activity = this,
             appLockViewModel = appLockViewModel,
+            startDestination = pendingDestination,
+            onConsumeStartDestination = { startDestinationFlow.value = null },
           )
         }
       }
@@ -95,6 +107,15 @@ class MainActivity : FragmentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     configureAppCheck(this, intent)
+    updateStartDestinationFromIntent(intent)
+  }
+
+  private fun updateStartDestinationFromIntent(intent: Intent?) {
+    val dest = intent?.getStringExtra(BirrSummaryWidgetProvider.EXTRA_START_DESTINATION)
+    if (!dest.isNullOrBlank()) {
+      startDestinationFlow.value = dest
+      intent.removeExtra(BirrSummaryWidgetProvider.EXTRA_START_DESTINATION)
+    }
   }
 }
 
@@ -110,6 +131,8 @@ private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
 private fun AppNavigation(
   activity: FragmentActivity,
   appLockViewModel: AppLockViewModel,
+  startDestination: String? = null,
+  onConsumeStartDestination: () -> Unit = {},
   auth: FirebaseAuth = Firebase.auth,
 ) {
   val currentUser by
@@ -188,6 +211,8 @@ private fun AppNavigation(
           auth = auth,
           onLockNow = appLockViewModel::lockNow,
           onSuppressNextBackgroundLock = appLockViewModel::suppressNextBackgroundLock,
+          startDestination = startDestination,
+          onConsumeStartDestination = onConsumeStartDestination,
         )
       }
     }

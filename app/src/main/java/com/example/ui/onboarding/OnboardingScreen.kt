@@ -118,8 +118,8 @@ fun OnboardingScreen(
           1 -> OnboardingPageContent(
             icon = Icons.Filled.Sms,
             badge = "AUTO SMS TRACKING",
-            title = "Automatic Bank & Telebirr Sync",
-            description = "Birr Tracker reads local SMS from Telebirr, BOA, and CBE to categorize expenses and fees with BigDecimal precision. Google Play Policy compliant.",
+            title = "Automatic Bank & Mobile Money Sync",
+            description = "Birr Tracker reads local SMS from Telebirr, CBE, BOA, Awash, Dashen, Zemen, Nib, Hibret, and M-Pesa Ethiopia to categorize expenses and fees with BigDecimal precision. Google Play Policy compliant.",
             extraContent = {
               if (!hasSmsPermission) {
                 Spacer(modifier = Modifier.height(12.dp))

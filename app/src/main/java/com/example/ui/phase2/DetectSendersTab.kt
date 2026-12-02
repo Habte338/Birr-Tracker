@@ -72,6 +72,7 @@ import com.example.domain.model.TransactionType
 import com.example.ui.phase3.ManualTransactionDialog
 import com.example.ui.phase3.TransactionDetailSheet
 import com.example.ui.theme.BirrCard
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -100,7 +101,7 @@ fun DetectSendersTab(
   onConfirmOwnTransfer: (Transaction) -> Unit = {},
   onUndoOwnTransfer: (Transaction) -> Unit = {},
   onCreateCategoryAndSelect: (String, (Long) -> Unit) -> Unit = { _, _ -> },
-  onAddManualFromSms: (Long, TransactionType, String, Long?, String, String) -> String? = { _, _, _, _, _, _ -> null },
+  onAddManualFromSms: (Long, TransactionType, String, Long?, String, String, String, BigDecimal?) -> String? = { _, _, _, _, _, _, _, _ -> null },
   onSmartParseManual: (String, (VoiceParsedDraft) -> Unit, (String) -> Unit) -> Unit = { _, _, _ -> },
 ) {
   val context = LocalContext.current

@@ -1,6 +1,5 @@
 package com.example.ui.features
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -16,13 +17,13 @@ import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,15 +36,18 @@ import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BirrCard
 import com.example.ui.theme.BirrSectionHeader
 import com.example.ui.theme.birrPressable
+import com.example.ui.theme.birrStaggeredEntrance
 
 @Composable
 fun MoreHubScreen(
   onNavigateSubFeature: (String) -> Unit,
   modifier: Modifier = Modifier,
+  listState: LazyListState = rememberLazyListState(),
 ) {
   LazyColumn(
+    state = listState,
     modifier = modifier.fillMaxSize().testTag("more_hub_list"),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     item {
@@ -52,20 +56,29 @@ fun MoreHubScreen(
 
     val features = listOf(
       Triple("security", "App Lock, Themes & Calendar", "Configure PIN, biometric lock, light/dark themes & Ethiopian calendar"),
+      Triple("scanner", "SMS Scanner, Paste & Senders", "Scan SMS inbox, paste bank/Telebirr SMS or detect bank senders"),
+      Triple("accounts", "Accounts & Balances", "View and rename connected bank/Telebirr accounts & audit chains"),
+      Triple("rules", "Categories & People Rules", "Manage auto-categorization rules, people mappings & custom categories"),
+      Triple("sync_ai", "Cloud Sync & AI Insights", "Sync Firestore ledger backup and ask AI about your spending"),
+      Triple("ai_settings", "AI Provider Keys & App Check", "Configure Gemini, OpenAI, DeepSeek, Claude keys & fallback order"),
+      Triple("backup", "Encrypted Backup (.birrenc)", "Export and restore secure local AES-256 backup files"),
+      Triple("ai_privacy", "AI Privacy & Prompt Preview", "Inspect AI payload previews and configure provider opt-outs"),
       Triple("equb", "Equb / Iqub Tracker", "Track contributions, payout turns & pot size"),
       Triple("recurring", "Recurring Bills & Subscriptions", "Manage rent, utilities, airtime & budget commitments"),
       Triple("savings", "Savings Goals", "Set targets, track progress % and watch goal completion"),
       Triple("review", "Review Queue", "Inspect low-confidence SMS parses and unparsed items"),
       Triple("loans", "Loan Ledger", "Money lent and borrowed with weekly reminders"),
       Triple("cash", "Quick Cash Log", "Category presets and daily cash expense totals"),
-      Triple("backup", "Encrypted Backup (.birrenc)", "Export and restore secure local AES-256 backup files"),
-      Triple("ai_privacy", "AI Privacy & Prompt Preview", "Inspect AI payload previews and configure provider opt-outs"),
     )
 
-    items(features.size) { idx ->
+    items(features.size, key = { features[it].first }) { idx ->
       val (key, title, subtitle) = features[idx]
       BirrCard(
-        modifier = Modifier.fillMaxWidth().birrPressable { onNavigateSubFeature(key) }.testTag("hub_item_$key"),
+        modifier =
+          Modifier.fillMaxWidth()
+            .birrStaggeredEntrance(idx)
+            .birrPressable { onNavigateSubFeature(key) }
+            .testTag("hub_item_$key"),
       ) {
         Row(
           modifier = Modifier.padding(16.dp),
@@ -75,13 +88,19 @@ fun MoreHubScreen(
           Icon(
             imageVector = when (key) {
               "security" -> Icons.Filled.Security
+              "scanner" -> Icons.Filled.Sms
+              "accounts" -> Icons.Filled.AccountBalanceWallet
+              "rules" -> Icons.Filled.Rule
+              "sync_ai" -> Icons.Filled.CloudSync
+              "ai_settings" -> Icons.Filled.Key
+              "backup" -> Icons.Filled.CloudSync
+              "ai_privacy" -> Icons.Filled.AutoAwesome
               "equb" -> Icons.Filled.Groups
               "recurring" -> Icons.Filled.Cached
               "savings" -> Icons.Filled.Savings
               "review" -> Icons.Filled.ViewList
               "loans" -> Icons.Filled.Handshake
               "cash" -> Icons.Filled.Payments
-              "backup" -> Icons.Filled.CloudSync
               else -> Icons.Filled.AutoAwesome
             },
             contentDescription = null,

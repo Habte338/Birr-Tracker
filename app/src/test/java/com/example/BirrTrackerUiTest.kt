@@ -243,7 +243,7 @@ class BirrTrackerUiTest {
           onSuggestCategoryWithAi = {},
           onConfirmOwnTransfer = {},
           onUndoOwnTransfer = { undoneTxId = it.id },
-          onAddManualTransaction = { _, _, _, _, _, _ -> null },
+          onAddManualTransaction = { _, _, _, _, _, _, _, _ -> null },
           onStartVoiceRecording = {},
           onStopVoiceRecordingAndParse = {},
           onCancelVoiceRecording = {},

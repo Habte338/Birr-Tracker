@@ -4,25 +4,64 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
-    android:orientation="vertical"
-    android:padding="16.dp">
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingEnd="12dp">
+
+        <TextView
+            android:id="@+id/widgetTitleText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Birr Tracker · Today Spend"
+            android:textColor="#CBECE0"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widgetTodaySpendText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="monospace"
+            android:text="ETB 0.00"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widgetSubtitleText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="Balances hidden for privacy"
+            android:textColor="#9ED5C2"
+            android:textSize="11sp" />
+    </LinearLayout>
 
     <TextView
-        android:id="@+id/widgetTitleText"
+        android:id="@+id/widgetQuickCashButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Birr Tracker"
-        android:textColor="#FFFFFF"
-        android:textSize="16sp"
+        android:background="@drawable/widget_button_gold"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:minWidth="48dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:text="+ Quick Cash"
+        android:textColor="#181202"
+        android:textSize="13sp"
         android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/widgetSubtitleText"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4.dp"
-        android:text="Tap to open vault"
-        android:textColor="#D6F5EA"
-        android:textSize="12sp" />
 
 </LinearLayout>

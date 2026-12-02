@@ -36,13 +36,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.ai.VoiceParsedDraft
 import com.example.domain.model.Account
 import com.example.domain.model.Category
+import com.example.domain.model.Money
 import com.example.domain.model.TransactionType
+import java.math.BigDecimal
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -52,6 +56,7 @@ fun ManualTransactionDialog(
   initialAmount: String = "",
   initialCounterparty: String = "",
   initialNotes: String = "",
+  usdExchangeRateToEtb: BigDecimal = Money.DEFAULT_USD_RATE_ETB,
   onDismiss: () -> Unit,
   onSmartParse: (String, (VoiceParsedDraft) -> Unit, (String) -> Unit) -> Unit = { _, _, _ -> },
   onCreateCategoryAndSelect: (String, (Long) -> Unit) -> Unit = { _, _ -> },
@@ -62,10 +67,14 @@ fun ManualTransactionDialog(
     categoryId: Long?,
     counterparty: String,
     notes: String,
+    currency: String,
+    exchangeRateToEtb: BigDecimal?,
   ) -> String?,
 ) {
+  val haptics = LocalHapticFeedback.current
   var selectedAccountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id ?: 0L) }
   var selectedType by remember { mutableStateOf(TransactionType.EXPENSE) }
+  var selectedCurrency by remember { mutableStateOf(Money.DEFAULT_CURRENCY) }
   var amountInput by remember(initialAmount) { mutableStateOf(initialAmount) }
   var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
   var counterpartyInput by remember(initialCounterparty) { mutableStateOf(initialCounterparty) }
@@ -191,12 +200,27 @@ fun ManualTransactionDialog(
           }
 
           Text("Account", style = MaterialTheme.typography.labelLarge)
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
             accounts.forEach { acc ->
               FilterChip(
                 selected = selectedAccountId == acc.id,
                 onClick = { selectedAccountId = acc.id },
                 label = { Text(acc.displayName) },
+              )
+            }
+          }
+
+          Text("Currency", style = MaterialTheme.typography.labelLarge)
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Money.SUPPORTED_CURRENCIES.forEach { curr ->
+              FilterChip(
+                selected = selectedCurrency == curr,
+                onClick = { selectedCurrency = curr },
+                label = { Text(curr) },
+                modifier = Modifier.testTag("manual_currency_${curr.lowercase()}"),
               )
             }
           }
@@ -207,11 +231,34 @@ fun ManualTransactionDialog(
               amountInput = it
               validationError = null
             },
-            label = { Text("Amount (ETB)") },
+            label = { Text("Amount ($selectedCurrency)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("manual_amount_input"),
           )
+
+          if (selectedCurrency != Money.DEFAULT_CURRENCY) {
+            val parsed = Money.parseEtb(amountInput)
+            val rateForCurr =
+              when (selectedCurrency) {
+                Money.CURRENCY_USD -> usdExchangeRateToEtb
+                Money.CURRENCY_EUR -> usdExchangeRateToEtb.multiply(BigDecimal("1.08"))
+                Money.CURRENCY_GBP -> usdExchangeRateToEtb.multiply(BigDecimal("1.26"))
+                else -> BigDecimal.ONE
+              }
+            val equivText =
+              if (parsed != null && parsed > BigDecimal.ZERO) {
+                "≈ ${Money.formatEtb(Money.toEtbEquivalent(parsed, selectedCurrency, rateForCurr, usdExchangeRateToEtb))}"
+              } else {
+                "1 $selectedCurrency ≈ ${Money.normalizeScale(rateForCurr).toPlainString()} ETB"
+              }
+            Text(
+              text = equivText,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.testTag("manual_currency_equiv"),
+            )
+          }
 
           OutlinedTextField(
             value = counterpartyInput,
@@ -223,6 +270,7 @@ fun ManualTransactionDialog(
 
           Text("Category", style = MaterialTheme.typography.labelLarge)
           FlowRow(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
@@ -293,6 +341,14 @@ fun ManualTransactionDialog(
     confirmButton = {
       Button(
         onClick = {
+          val rateForCurr =
+            when (selectedCurrency) {
+              Money.DEFAULT_CURRENCY -> null
+              Money.CURRENCY_USD -> usdExchangeRateToEtb
+              Money.CURRENCY_EUR -> usdExchangeRateToEtb.multiply(BigDecimal("1.08"))
+              Money.CURRENCY_GBP -> usdExchangeRateToEtb.multiply(BigDecimal("1.26"))
+              else -> null
+            }
           val err =
             onCreate(
               selectedAccountId,
@@ -301,8 +357,11 @@ fun ManualTransactionDialog(
               selectedCategoryId,
               counterpartyInput,
               notesInput,
+              selectedCurrency,
+              rateForCurr,
             )
           if (err == null) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             onDismiss()
           } else {
             validationError = err

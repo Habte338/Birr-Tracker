@@ -67,6 +67,7 @@ data class SecuritySettingsConfig(
   val revealedBalanceKeys: Set<String> = emptySet(),
   val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
   val appLanguage: AppLanguage = AppLanguage.SYSTEM,
+  val reduceMotionEnabled: Boolean = false,
 ) {
   val hasPinConfigured: Boolean
     get() = !pinHashB64.isNullOrBlank() && !pinSaltB64.isNullOrBlank()

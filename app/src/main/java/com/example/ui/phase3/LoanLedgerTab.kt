@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,7 +75,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -123,7 +127,9 @@ fun LoanLedgerTab(
   onSendWeeklyReminderNow: () -> String,
   onToggleItemBalanceMask: (String) -> Unit,
   modifier: Modifier = Modifier,
+  listState: LazyListState = rememberLazyListState(),
 ) {
+  val haptics = LocalHapticFeedback.current
   val summary = state.loanSummary
   val masked = state.securitySettings.isItemMasked(BalanceMaskKeys.HERO_LOANS)
   var selectedFilter by remember { mutableStateOf(LoanFilter.OPEN) }
@@ -144,6 +150,7 @@ fun LoanLedgerTab(
 
   Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
+      state = listState,
       modifier = Modifier.fillMaxSize().testTag("loans_list"),
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -473,9 +480,15 @@ fun LoanLedgerTab(
           LoanEntryCard(
             loan = loan,
             masked = masked,
-            onMarkPaid = { onMarkPaid(loan.id) },
+            onMarkPaid = {
+              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+              onMarkPaid(loan.id)
+            },
             onReopen = { onReopenLoan(loan.id) },
-            onDelete = { onDeleteLoan(loan.id) },
+            onDelete = {
+              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+              onDeleteLoan(loan.id)
+            },
           )
         }
       }
@@ -485,7 +498,10 @@ fun LoanLedgerTab(
         onDismiss = { showAddDialog = false },
         onSave = { name, amountText, dir, loanDate, dueDate, notes ->
           val err = onAddLoan(name, amountText, dir, loanDate, dueDate, notes)
-          if (err == null) showAddDialog = false
+          if (err == null) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            showAddDialog = false
+          }
           err
         },
       )

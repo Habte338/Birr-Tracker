@@ -235,3 +235,29 @@ fun BirrSkeletonCard(
     }
   }
 }
+
+fun Modifier.birrStaggeredEntrance(index: Int): Modifier = composed {
+  val reduceMotion = LocalReduceMotion.current
+  var visible by remember { mutableStateOf(reduceMotion) }
+  LaunchedEffect(reduceMotion) {
+    if (!reduceMotion && !visible) {
+      kotlinx.coroutines.delay((index.coerceIn(0, 8) * 30L))
+      visible = true
+    }
+  }
+  val progress by
+    animateFloatAsState(
+      targetValue = if (visible) 1f else 0f,
+      animationSpec =
+        tween(
+          durationMillis = if (reduceMotion) 0 else BirrMotion.MEDIUM_MS,
+          easing = BirrMotion.EaseOut,
+        ),
+      label = "birrStaggeredEntrance",
+    )
+  this.graphicsLayer {
+    alpha = progress
+    translationY = if (reduceMotion) 0f else (1f - progress) * 28f
+  }
+}
+

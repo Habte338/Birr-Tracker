@@ -78,6 +78,7 @@ import com.example.domain.notifications.SummaryCalculator
 import com.example.domain.notifications.SummaryPeriod
 import com.example.domain.parser.TextNormalizer
 import com.example.domain.report.FinancialReportSnapshot
+import com.example.domain.report.ReportFilterSpec
 import com.example.domain.report.ReportGroupingPeriod
 import com.example.domain.report.ReportSnapshotBuilder
 import com.example.domain.repository.AccountRepository
@@ -102,6 +103,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -148,6 +151,8 @@ data class ReportUiState(
   val selectedMonth: YearMonth? = null,
   val groupingPeriod: ReportGroupingPeriod = ReportGroupingPeriod.MONTHLY,
   val includeOwnTransfersInRows: Boolean = true,
+  val filterSpec: ReportFilterSpec = ReportFilterSpec(),
+  val includeTaxSummaryInCsv: Boolean = false,
   val isExporting: Boolean = false,
   val exportStatusMessage: String? = null,
   val exportError: String? = null,
@@ -272,6 +277,7 @@ private data class ConfigAndCloudBundle(
   val securitySettings: SecuritySettingsConfig,
   val notificationSettings: NotificationSettingsConfig,
   val aiProviderPreferences: AiProviderPreferences = AiProviderPreferences(),
+  val usdExchangeRateToEtb: BigDecimal = Money.DEFAULT_USD_RATE_ETB,
   val pendingSyncCount: Int = 0,
   val lastCloudSyncAtMillis: Long = 0L,
 )
@@ -316,6 +322,12 @@ class BirrTrackerViewModel @Inject constructor(
   private val appCheckProbeState = MutableStateFlow<AppCheckProbeResult?>(null)
   private val probingAppCheckState = MutableStateFlow(false)
 
+  private val voiceAmplitudeState = MutableStateFlow(0)
+  val voiceAmplitude: StateFlow<Int> = voiceAmplitudeState.asStateFlow()
+
+  private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+  val snackbarEvents = _snackbarEvents.asSharedFlow()
+
   private var boundUserId: String? = null
   private var initialRestoreCompleted: Boolean = false
   private var initialRestoreJob: Job? = null
@@ -324,6 +336,7 @@ class BirrTrackerViewModel @Inject constructor(
   private var autoSyncJob: Job? = null
   private var aiStreamJob: Job? = null
   private var voiceParseJob: Job? = null
+  private var voiceAmplitudeJob: Job? = null
   private var lastAutoScanAttemptMillis: Long = 0L
 
   private val coreDataFlow =
@@ -349,12 +362,15 @@ class BirrTrackerViewModel @Inject constructor(
       ) { senderConfig, identity, cloud -> Triple(senderConfig, identity, cloud) },
       preferencesRepository.securitySettings,
       preferencesRepository.notificationSettings,
-      preferencesRepository.aiProviderPreferences,
+      combine(
+        preferencesRepository.aiProviderPreferences,
+        preferencesRepository.usdExchangeRateToEtb,
+      ) { aiPrefs, usdRate -> aiPrefs to usdRate },
       combine(
         cloudSyncRepository.observeLocalPendingSyncCount(),
         preferencesRepository.lastCloudSyncAtMillis,
       ) { pendingCount, lastSyncAt -> pendingCount to lastSyncAt },
-    ) { (senderConfig, identity, cloud), security, notifications, aiPrefs, (pendingCount, lastSyncAt) ->
+    ) { (senderConfig, identity, cloud), security, notifications, (aiPrefs, usdRate), (pendingCount, lastSyncAt) ->
       ConfigAndCloudBundle(
         senderConfig = senderConfig,
         identity = identity,
@@ -362,6 +378,7 @@ class BirrTrackerViewModel @Inject constructor(
         securitySettings = security,
         notificationSettings = notifications,
         aiProviderPreferences = aiPrefs,
+        usdExchangeRateToEtb = usdRate,
         pendingSyncCount = pendingCount,
         lastCloudSyncAtMillis = lastSyncAt,
       )
@@ -501,6 +518,9 @@ class BirrTrackerViewModel @Inject constructor(
             categories = core.categories,
             transactions = core.transactions,
             groupingPeriod = bundle.reportUi.groupingPeriod,
+            filterSpec = bundle.reportUi.filterSpec,
+            includeTaxSummaryInCsv = bundle.reportUi.includeTaxSummaryInCsv,
+            usdRateToEtb = configBundle.usdExchangeRateToEtb,
           )
 
         val peopleDirectory =
@@ -896,10 +916,13 @@ class BirrTrackerViewModel @Inject constructor(
     categoryId: Long?,
     counterparty: String,
     notes: String,
+    currency: String = Money.DEFAULT_CURRENCY,
+    exchangeRateToEtb: BigDecimal? = null,
   ): String? {
+    val cleanCurrency = currency.trim().uppercase().ifEmpty { Money.DEFAULT_CURRENCY }
     val parsedAmount = Money.parseEtb(amountText)
     if (parsedAmount == null || parsedAmount <= BigDecimal.ZERO) {
-      return "Enter a valid positive ETB amount."
+      return "Enter a valid positive $cleanCurrency amount."
     }
     val account = uiState.value.accounts.firstOrNull { it.id == accountId }
       ?: return "Select an account."
@@ -913,6 +936,9 @@ class BirrTrackerViewModel @Inject constructor(
           categoryId = categoryId,
           amount = Money.normalizeScale(parsedAmount),
           totalDebited = Money.normalizeScale(parsedAmount),
+          currency = cleanCurrency,
+          exchangeRateToEtb =
+            if (cleanCurrency == Money.DEFAULT_CURRENCY) null else exchangeRateToEtb,
           type = type,
           subtype = TransactionSubtype.OTHER,
           source = TransactionSource.MANUAL,
@@ -927,6 +953,7 @@ class BirrTrackerViewModel @Inject constructor(
           notes = notes.trim().takeIf { it.isNotEmpty() },
         )
       transactionRepository.insertTransaction(tx)
+      _snackbarEvents.tryEmit("Saved ${Money.formatEtb(tx.amount, cleanCurrency)}")
       evaluateBudgetAlerts(LedgerCalculator.yearMonthOf(now))
     }
     return null
@@ -1440,6 +1467,16 @@ class BirrTrackerViewModel @Inject constructor(
     }
   }
 
+  fun previewAiInsightsPayload(question: String): String {
+    val snapshot = uiState.value
+    return birrAiRepository.buildSpendingInsightsPromptPreview(
+      userQuestion = question.ifBlank { "Summarize my spending and fees in ETB." },
+      accounts = snapshot.accounts,
+      transactions = snapshot.allTransactions,
+      categories = snapshot.categories,
+    )
+  }
+
   fun askGeminiInsights(question: String) {
     val cleanQuestion = question.trim()
     if (cleanQuestion.isEmpty()) return
@@ -1464,9 +1501,21 @@ class BirrTrackerViewModel @Inject constructor(
 
   fun startVoiceRecording() {
     voiceParseJob?.cancel()
+    voiceAmplitudeJob?.cancel()
+    voiceAmplitudeState.value = 0
     voiceAudioRecorder
       .startRecording()
-      .onSuccess { voiceState.value = VoiceEntryUiState.Recording }
+      .onSuccess {
+        voiceState.value = VoiceEntryUiState.Recording
+        voiceAmplitudeJob =
+          viewModelScope.launch {
+            while (voiceState.value is VoiceEntryUiState.Recording) {
+              voiceAmplitudeState.value = voiceAudioRecorder.currentAmplitude()
+              delay(70L)
+            }
+            voiceAmplitudeState.value = 0
+          }
+      }
       .onFailure { error ->
         voiceState.value =
           VoiceEntryUiState.Error(
@@ -1476,6 +1525,8 @@ class BirrTrackerViewModel @Inject constructor(
   }
 
   fun stopVoiceRecordingAndParse() {
+    voiceAmplitudeJob?.cancel()
+    voiceAmplitudeState.value = 0
     val bytesResult = voiceAudioRecorder.stopAndReadBytes()
     bytesResult
       .onFailure { error ->
@@ -1511,6 +1562,8 @@ class BirrTrackerViewModel @Inject constructor(
   }
 
   fun cancelVoiceRecording() {
+    voiceAmplitudeJob?.cancel()
+    voiceAmplitudeState.value = 0
     voiceParseJob?.cancel()
     voiceAudioRecorder.cancelRecording()
     voiceState.value = VoiceEntryUiState.Idle
@@ -1626,6 +1679,7 @@ class BirrTrackerViewModel @Inject constructor(
             "Saved voice entry: ${Money.formatEtb(normalizedAmount)} (${resolvedAccount.displayName})."
         )
       }
+      _snackbarEvents.tryEmit("Saved voice entry: ${Money.formatEtb(normalizedAmount)}")
       evaluateBudgetAlerts(LedgerCalculator.yearMonthOf(now))
     }
     return null
@@ -1674,7 +1728,12 @@ class BirrTrackerViewModel @Inject constructor(
 
   fun selectReportMonth(month: YearMonth?) {
     reportStateFlow.update {
-      it.copy(selectedMonth = month, exportStatusMessage = null, exportError = null)
+      it.copy(
+        selectedMonth = month,
+        filterSpec = it.filterSpec.copy(month = month, year = month?.year ?: it.filterSpec.year),
+        exportStatusMessage = null,
+        exportError = null,
+      )
     }
   }
 
@@ -1688,6 +1747,41 @@ class BirrTrackerViewModel @Inject constructor(
     reportStateFlow.update {
       it.copy(
         includeOwnTransfersInRows = include,
+        filterSpec = it.filterSpec.copy(includeOwnTransfersInRows = include),
+        exportStatusMessage = null,
+        exportError = null,
+      )
+    }
+  }
+
+  fun updateReportFilterSpec(filterSpec: ReportFilterSpec) {
+    reportStateFlow.update {
+      it.copy(
+        selectedMonth = filterSpec.month,
+        includeOwnTransfersInRows = filterSpec.includeOwnTransfersInRows,
+        filterSpec = filterSpec,
+        exportStatusMessage = null,
+        exportError = null,
+      )
+    }
+  }
+
+  fun resetReportFilters() {
+    reportStateFlow.update {
+      it.copy(
+        selectedMonth = null,
+        includeOwnTransfersInRows = true,
+        filterSpec = ReportFilterSpec(),
+        exportStatusMessage = null,
+        exportError = null,
+      )
+    }
+  }
+
+  fun setIncludeTaxSummaryInCsv(enabled: Boolean) {
+    reportStateFlow.update {
+      it.copy(
+        includeTaxSummaryInCsv = enabled,
         exportStatusMessage = null,
         exportError = null,
       )
@@ -1886,6 +1980,10 @@ class BirrTrackerViewModel @Inject constructor(
     viewModelScope.launch { preferencesRepository.setAppLanguage(language) }
   }
 
+  fun setReduceMotionEnabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setReduceMotionEnabled(enabled) }
+  }
+
   fun setAutoScanOnOpenEnabled(enabled: Boolean) {
     viewModelScope.launch { preferencesRepository.setAutoScanOnOpenEnabled(enabled) }
   }
@@ -2054,6 +2152,10 @@ class BirrTrackerViewModel @Inject constructor(
           notes = cleanNotes,
         )
       transactionRepository.insertTransaction(tx)
+      if (categoryId != null) {
+        preferencesRepository.recordRecentCashCategory(categoryId)
+      }
+      _snackbarEvents.tryEmit("Logged cash expense: ${Money.formatEtb(normalizedAmount)}")
       evaluateBudgetAlerts(LedgerCalculator.yearMonthOf(now))
     }
     return null
@@ -2117,6 +2219,7 @@ class BirrTrackerViewModel @Inject constructor(
     stopCloudListeners()
     aiStreamJob?.cancel()
     voiceParseJob?.cancel()
+    voiceAmplitudeJob?.cancel()
     voiceAudioRecorder.cancelRecording()
   }
 

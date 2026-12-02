@@ -55,11 +55,12 @@ private val LightColorScheme =
 fun BirrTrackerTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
   isAmharic: Boolean = false,
+  reduceMotionOverride: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
   val typography = remember(isAmharic) { birrTypography(isAmharic = isAmharic) }
-  val reduceMotion = rememberSystemReduceMotion()
+  val reduceMotion = rememberSystemReduceMotion() || reduceMotionOverride
 
   CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
     MaterialTheme(

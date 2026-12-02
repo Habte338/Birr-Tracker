@@ -32,12 +32,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -78,6 +80,7 @@ import com.example.core.security.BalanceMaskKeys
 import com.example.domain.ledger.DashboardAnalytics
 import com.example.domain.model.Money
 import com.example.domain.report.PeriodBreakdownBucket
+import com.example.domain.report.ReportFilterSpec
 import com.example.domain.report.ReportGroupingPeriod
 import com.example.domain.report.ReportTransactionRow
 import com.example.ui.phase3.BirrTrackerUiState
@@ -109,17 +112,29 @@ fun ReportsTab(
   modifier: Modifier = Modifier,
   onSelectGroupingPeriod: (ReportGroupingPeriod) -> Unit = {},
   onToggleItemBalanceMask: (String) -> Unit = {},
+  onUpdateReportFilterSpec: (ReportFilterSpec) -> Unit = {},
+  onResetReportFilters: () -> Unit = {},
+  onSetIncludeTaxSummaryInCsv: (Boolean) -> Unit = {},
 ) {
   val context = LocalContext.current
   val reportUi = state.reportUiState
   val snapshot = state.reportSnapshot
   val reportMasked = state.securitySettings.isItemMasked(BalanceMaskKeys.HERO_REPORTS)
   var showExpenseMetric by remember { mutableStateOf(true) }
+  var showFilterSheet by remember { mutableStateOf(false) }
   val monthFmt = remember { DateTimeFormatter.ofPattern("MMM yyyy", Locale.US) }
 
   val scopeMonths =
     remember(state.availableMonths) {
       (state.availableMonths + DashboardAnalytics.currentYearMonth()).distinct().sortedDescending()
+    }
+  val scopeYears =
+    remember(scopeMonths) {
+      scopeMonths.map { it.year }.distinct().sortedDescending()
+    }
+  val availableTags =
+    remember(state.allTransactions) {
+      state.allTransactions.flatMap { it.tags }.distinct().sorted()
     }
 
   val csvSaveLauncher =
@@ -176,7 +191,7 @@ fun ReportsTab(
       )
     }
 
-    // Period Breakdown Rows (Day-by-Day / Week-by-Week / Month-by-Month)
+    // Period Breakdown Rows (Day-by-Day / Week-by-Week / Month-by-Month / Year-by-Year)
     if (snapshot.periodBreakdown.isNotEmpty()) {
       item {
         val headerText =
@@ -184,6 +199,7 @@ fun ReportsTab(
             ReportGroupingPeriod.DAILY -> "Daily Breakdown (Day by Day)"
             ReportGroupingPeriod.WEEKLY -> "Weekly Breakdown (Week by Week)"
             ReportGroupingPeriod.MONTHLY -> "Monthly Breakdown (Month by Month)"
+            ReportGroupingPeriod.YEARLY -> "Yearly Breakdown (Year by Year)"
           }
         Text(
           text = headerText,
@@ -197,20 +213,42 @@ fun ReportsTab(
       }
     }
 
-    // Scope & Filter Card
+    // Scope & Pre-Export Filter Card
     item {
       BirrCard(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = stringResource(R.string.reports_title),
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.SemiBold,
+              modifier = Modifier.semantics { heading() }.weight(1f),
+            )
+            val activeCount = reportUi.filterSpec.activeFilterCount
+            AssistChip(
+              onClick = { showFilterSheet = true },
+              leadingIcon = {
+                Icon(
+                  imageVector = Icons.Filled.FilterList,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+              },
+              label = {
+                Text(if (activeCount > 0) "Filters ($activeCount)" else "Filter Data")
+              },
+              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("report_open_filters_btn"),
+            )
+          }
+
           Text(
-            text = stringResource(R.string.reports_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { heading() },
-          )
-          Text(
-            text = "Choose a statement period and whether reconciled internal transfers appear in the exported rows.",
+            text = "Active scope: ${snapshot.activeFilterSummary}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -220,10 +258,32 @@ fun ReportsTab(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             FilterChip(
-              selected = reportUi.selectedMonth == null,
-              onClick = { onSelectReportMonth(null) },
+              selected = reportUi.selectedMonth == null && reportUi.filterSpec.year == null,
+              onClick = { onResetReportFilters() },
               label = { Text("All-Time") },
               modifier = Modifier.testTag("report_month_all"),
+            )
+            scopeYears.forEach { yr ->
+              FilterChip(
+                selected = reportUi.selectedMonth == null && reportUi.filterSpec.year == yr,
+                onClick = {
+                  onUpdateReportFilterSpec(
+                    reportUi.filterSpec.copy(year = yr, month = null)
+                  )
+                },
+                label = { Text("$yr Yearly") },
+                modifier = Modifier.testTag("report_year_$yr"),
+              )
+            }
+            FilterChip(
+              selected = reportUi.filterSpec.taxDeductibleOnly,
+              onClick = {
+                onUpdateReportFilterSpec(
+                  reportUi.filterSpec.copy(taxDeductibleOnly = !reportUi.filterSpec.taxDeductibleOnly)
+                )
+              },
+              label = { Text("Tax / Deductible") },
+              modifier = Modifier.testTag("report_quick_tax_chip"),
             )
             scopeMonths.forEach { ym ->
               FilterChip(
@@ -257,6 +317,29 @@ fun ReportsTab(
               checked = reportUi.includeOwnTransfersInRows,
               onCheckedChange = onSetIncludeOwnTransfers,
               modifier = Modifier.testTag("report_include_own_transfers_switch"),
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(
+                text = "Include tax & fee summary block in CSV",
+                style = MaterialTheme.typography.bodyMedium,
+              )
+              Text(
+                text = "Adds gross income, deductible expenses, service fees, and 15% VAT summary header rows",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = snapshot.includeTaxSummaryInCsv,
+              onCheckedChange = onSetIncludeTaxSummaryInCsv,
+              modifier = Modifier.testTag("report_tax_csv_switch"),
             )
           }
         }
@@ -513,6 +596,16 @@ fun ReportsTab(
             value = Money.formatDisplayEtb(snapshot.summary.excludedTransferTotal, reportMasked),
             valueColor = SemanticTransfer,
           )
+          ReportMetricLine(
+            label = "Tax-Tagged / Deductible (${snapshot.taxSummary.deductibleCount} entries)",
+            value = Money.formatDisplayEtb(snapshot.taxSummary.deductibleOrTaxTaggedExpense, reportMasked),
+            valueColor = MaterialTheme.colorScheme.primary,
+          )
+          ReportMetricLine(
+            label = "15% VAT Paid on Service Fees",
+            value = Money.formatDisplayEtb(snapshot.taxSummary.vatPaidTotal, reportMasked),
+            valueColor = MaterialTheme.colorScheme.onSurface,
+          )
 
           if (snapshot.categoryBreakdown.isNotEmpty()) {
             HorizontalDivider()
@@ -600,6 +693,20 @@ fun ReportsTab(
         }
       }
     }
+  }
+
+  if (showFilterSheet) {
+    ReportPreExportFilterSheet(
+      initialFilter = reportUi.filterSpec,
+      availableYears = scopeYears,
+      availableMonths = scopeMonths,
+      accounts = state.accounts,
+      categories = state.categories,
+      availableTags = availableTags,
+      onApply = onUpdateReportFilterSpec,
+      onReset = onResetReportFilters,
+      onDismiss = { showFilterSheet = false },
+    )
   }
 }
 

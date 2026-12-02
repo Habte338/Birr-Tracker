@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,7 +64,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -74,11 +79,18 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.core.security.BalanceMaskKeys
 import com.example.domain.budget.BudgetAlertEvent
+import com.example.domain.calendar.EthiopianCalendar
 import com.example.domain.ledger.BudgetAlertLevel
 import com.example.domain.ledger.BudgetProgress
+import com.example.domain.ledger.CashFlowForecast
 import com.example.domain.ledger.DashboardInsightsSnapshot
+import com.example.domain.ledger.FeesBreakdown
+import com.example.domain.ledger.MonthOverMonthSummary
+import com.example.domain.ledger.UpcomingObligation
+import com.example.domain.model.CalendarMode
 import com.example.domain.model.Money
 import com.example.ui.phase3.BirrTrackerUiState
+import com.example.ui.phase3.ExtendedFeaturesUiState
 import com.example.ui.theme.BirrCard
 import com.example.ui.theme.HeroGradientEnd
 import com.example.ui.theme.HeroGradientMid
@@ -86,6 +98,7 @@ import com.example.ui.theme.HeroGradientStart
 import com.example.ui.theme.SemanticExpense
 import com.example.ui.theme.SemanticIncome
 import com.example.ui.theme.SemanticWarning
+import com.example.ui.theme.birrStaggeredEntrance
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.YearMonth
@@ -102,8 +115,13 @@ fun InsightsAndBudgetsTab(
   modifier: Modifier = Modifier,
   onToggleBalanceMask: () -> Unit = {},
   onToggleItemBalanceMask: (String) -> Unit = { _ -> onToggleBalanceMask() },
+  extState: ExtendedFeaturesUiState = ExtendedFeaturesUiState(),
+  calendarMode: CalendarMode = extState.calendarMode,
+  isAmharic: Boolean = false,
+  listState: LazyListState = rememberLazyListState(),
 ) {
   val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
   val insights = state.dashboardInsights
   val isMasked = state.securitySettings.isItemMasked(BalanceMaskKeys.HERO_INSIGHTS)
   var showBudgetDialog by remember { mutableStateOf(false) }
@@ -125,8 +143,9 @@ fun InsightsAndBudgetsTab(
   val monthFmt = remember { DateTimeFormatter.ofPattern("MMM yyyy", Locale.US) }
 
   LazyColumn(
+    state = listState,
     modifier = modifier.fillMaxSize().testTag("insights_list"),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     // Month Selector Chips
@@ -136,10 +155,13 @@ fun InsightsAndBudgetsTab(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         state.insightsAvailableMonths.forEach { ym ->
+          val chipLabel =
+            if (calendarMode == CalendarMode.GREGORIAN) ym.format(monthFmt)
+            else EthiopianCalendar.formatMonthHeader(ym, calendarMode, isAmharic)
           FilterChip(
             selected = ym == insights.yearMonth,
             onClick = { onSelectInsightsMonth(ym) },
-            label = { Text(ym.format(monthFmt)) },
+            label = { Text(chipLabel) },
             modifier = Modifier.testTag("insights_month_${ym}"),
           )
         }
@@ -195,7 +217,38 @@ fun InsightsAndBudgetsTab(
       MonthlyInsightsHeroCard(
         insights = insights,
         masked = isMasked,
+        calendarMode = calendarMode,
+        isAmharic = isAmharic,
         onToggleBalanceMask = { onToggleItemBalanceMask(BalanceMaskKeys.HERO_INSIGHTS) },
+      )
+    }
+
+    // Month-over-Month Detailed Comparison Card
+    item {
+      MonthOverMonthComparisonCard(
+        mom = extState.monthOverMonth,
+        masked = isMasked,
+        modifier = Modifier.birrStaggeredEntrance(1),
+      )
+    }
+
+    // Fees & 15% VAT Breakdown Card
+    item {
+      FeesAndVatBreakdownCard(
+        monthFees = extState.currentMonthFees,
+        yearFees = extState.currentYearFees,
+        masked = isMasked,
+        modifier = Modifier.birrStaggeredEntrance(2),
+      )
+    }
+
+    // 30-Day Cash-Flow Forecast & Upcoming Obligations Card
+    item {
+      CashFlowForecastCard(
+        forecast = extState.cashFlowForecast,
+        obligations = extState.upcomingObligations,
+        masked = isMasked,
+        modifier = Modifier.birrStaggeredEntrance(3),
       )
     }
 
@@ -443,15 +496,19 @@ fun InsightsAndBudgetsTab(
         }
       }
     } else {
-      items(insights.budgetProgressList, key = { it.budget.id }) { progress ->
+      itemsIndexed(insights.budgetProgressList, key = { _, it -> it.budget.id }) { idx, progress ->
         BudgetProgressCard(
           progress = progress,
           masked = isMasked,
+          modifier = Modifier.birrStaggeredEntrance(idx),
           onEdit = {
             editingCategoryId = progress.category.id
             showBudgetDialog = true
           },
-          onDelete = { onDeleteBudget(progress.budget.id) },
+          onDelete = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onDeleteBudget(progress.budget.id)
+          },
         )
       }
     }
@@ -569,7 +626,11 @@ fun InsightsAndBudgetsTab(
       existingBudgets = insights.budgetProgressList.map { it.budget },
       initialCategoryId = editingCategoryId,
       onDismiss = { showBudgetDialog = false },
-      onSave = { catId, limitText -> onSaveBudgetLimit(catId, insights.yearMonth, limitText) },
+      onSave = { catId, limitText ->
+        val err = onSaveBudgetLimit(catId, insights.yearMonth, limitText)
+        if (err == null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        err
+      },
     )
   }
 }
@@ -622,10 +683,16 @@ private fun TriggeredAlertsBanner(
 private fun MonthlyInsightsHeroCard(
   insights: DashboardInsightsSnapshot,
   masked: Boolean,
+  calendarMode: CalendarMode = CalendarMode.GREGORIAN,
+  isAmharic: Boolean = false,
   onToggleBalanceMask: () -> Unit,
 ) {
-  val monthTitle = remember(insights.yearMonth) {
-    insights.yearMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+  val monthTitle = remember(insights.yearMonth, calendarMode, isAmharic) {
+    if (calendarMode == CalendarMode.GREGORIAN) {
+      insights.yearMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+    } else {
+      EthiopianCalendar.formatMonthHeader(insights.yearMonth, calendarMode, isAmharic)
+    }
   }
 
   Box(
@@ -772,6 +839,7 @@ private fun MonthlyInsightsHeroCard(
 private fun BudgetProgressCard(
   progress: BudgetProgress,
   masked: Boolean,
+  modifier: Modifier = Modifier,
   onEdit: () -> Unit,
   onDelete: () -> Unit,
 ) {
@@ -794,7 +862,7 @@ private fun BudgetProgressCard(
 
   BirrCard(
     shape = RoundedCornerShape(18.dp),
-    modifier = Modifier.fillMaxWidth().testTag("budget_card_${progress.budget.id}"),
+    modifier = modifier.fillMaxWidth().testTag("budget_card_${progress.budget.id}"),
   ) {
     Column(
       modifier = Modifier.padding(14.dp),
@@ -878,5 +946,243 @@ private fun BudgetProgressCard(
         )
       }
     }
+  }
+}
+
+@Composable
+private fun MonthOverMonthComparisonCard(
+  mom: MonthOverMonthSummary,
+  masked: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  BirrCard(
+    modifier = modifier.fillMaxWidth().testTag("mom_comparison_card"),
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "Month-over-Month Comparison",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.SemiBold,
+          modifier = Modifier.semantics { heading() },
+        )
+        mom.spendDeltaPercent?.let { pct ->
+          val isHigher = mom.spendDelta > Money.ZERO
+          Surface(
+            color =
+              if (isHigher) SemanticExpense.copy(alpha = 0.14f)
+              else SemanticIncome.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text(
+              text = if (pct >= 0) "+$pct%" else "$pct%",
+              style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+              ),
+              color = if (isHigher) SemanticExpense else SemanticIncome,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+          }
+        }
+      }
+      Text(
+        text = mom.plainLanguageHeadline,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      HorizontalDivider()
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column {
+          Text("This Month Spend", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(
+            text = Money.formatDisplayEtb(mom.currentSpend, masked),
+            style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+            color = SemanticExpense,
+          )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+          Text("Last Month Spend", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(
+            text = Money.formatDisplayEtb(mom.previousSpend, masked),
+            style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold),
+          )
+        }
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column {
+          Text("This Month Income", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(
+            text = Money.formatDisplayEtb(mom.currentIncome, masked),
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            color = SemanticIncome,
+          )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+          Text("Last Month Income", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(
+            text = Money.formatDisplayEtb(mom.previousIncome, masked),
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun FeesAndVatBreakdownCard(
+  monthFees: FeesBreakdown,
+  yearFees: FeesBreakdown,
+  masked: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  BirrCard(
+    modifier = modifier.fillMaxWidth().testTag("fees_breakdown_card"),
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "Fees & 15% VAT Breakdown",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.SemiBold,
+          modifier = Modifier.semantics { heading() },
+        )
+        Text(
+          text = "${monthFees.transactionsWithFeesCount} txns",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      InsightsBreakdownLine("Service Fees (${monthFees.periodLabel})", Money.formatDisplayEtb(monthFees.serviceFees, masked))
+      InsightsBreakdownLine("15% VAT on Fees", Money.formatDisplayEtb(monthFees.vatFees, masked))
+      InsightsBreakdownLine("Disaster & Other Charges", Money.formatDisplayEtb(monthFees.disasterAndOtherFees, masked))
+      HorizontalDivider()
+      InsightsBreakdownLine("This Month Total Fees", Money.formatDisplayEtb(monthFees.totalFees, masked), bold = true)
+      InsightsBreakdownLine("Year-to-Date (${yearFees.periodLabel}) Fees", Money.formatDisplayEtb(yearFees.totalFees, masked))
+    }
+  }
+}
+
+@Composable
+private fun CashFlowForecastCard(
+  forecast: CashFlowForecast,
+  obligations: List<UpcomingObligation>,
+  masked: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  val isDeficit = forecast.projectedBalanceAfterBills < Money.ZERO
+  BirrCard(
+    borderColor =
+      if (isDeficit) SemanticExpense.copy(alpha = 0.45f)
+      else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
+    modifier = modifier.fillMaxWidth().testTag("cashflow_forecast_card"),
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "30-Day Cash-Flow Forecast",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.SemiBold,
+          modifier = Modifier.semantics { heading() },
+        )
+        forecast.estimatedRunwayDays?.let { days ->
+          Surface(
+            color = if (isDeficit) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+            shape = RoundedCornerShape(8.dp),
+          ) {
+            Text(
+              text = if (isDeficit) "Deficit Risk" else "$days d runway",
+              style = MaterialTheme.typography.labelSmall,
+              color = if (isDeficit) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+          }
+        }
+      }
+      Text(
+        text = forecast.summaryLine,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (isDeficit) SemanticExpense else MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      HorizontalDivider()
+      InsightsBreakdownLine("Upcoming Recurring Bills (30d)", Money.formatDisplayEtb(forecast.upcomingRecurring30d, masked))
+      InsightsBreakdownLine("Upcoming Equb Rounds (30d)", Money.formatDisplayEtb(forecast.upcomingEqub30d, masked))
+      InsightsBreakdownLine("Avg Daily Spend (30d)", Money.formatDisplayEtb(forecast.avgDailySpend30d, masked))
+      InsightsBreakdownLine(
+        "Projected Net After Obligations",
+        Money.formatDisplayEtb(forecast.projectedBalanceAfterBills, masked, includeSign = true),
+        bold = true,
+      )
+      if (obligations.isNotEmpty()) {
+        HorizontalDivider()
+        Text(
+          text = "Upcoming Commitments (${obligations.size})",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.primary,
+        )
+        obligations.take(4).forEach { ob ->
+          InsightsBreakdownLine(
+            label = ob.title + if (ob.isOverdue) " (Overdue)" else "",
+            value = Money.formatDisplayEtb(ob.amountEtb, masked),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun InsightsBreakdownLine(
+  label: String,
+  value: String,
+  bold: Boolean = false,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.bodySmall,
+      fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+      color = if (bold) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.weight(1f).padding(end = 8.dp),
+    )
+    Text(
+      text = value,
+      style = MaterialTheme.typography.bodySmall.copy(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
+      ),
+    )
   }
 }

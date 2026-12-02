@@ -208,14 +208,34 @@ class EthiopianBankAdapterParser : TransactionParser {
     parenNameRegex.find(normalized)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let {
       return it
     }
-    val regex = if (isCredit) fromRegex else toRegex
-    regex.find(normalized)?.groupValues?.getOrNull(1)?.trim()?.trimEnd('.', ',', ';')?.takeIf { candidate ->
-      candidate.length in 2..48 &&
-        !candidate.startsWith("account", ignoreCase = true) &&
-        !candidate.startsWith("your account", ignoreCase = true) &&
-        !candidate.startsWith("ETB", ignoreCase = true) &&
-        !candidate.startsWith("Birr", ignoreCase = true)
-    }?.let { return it }
+    val candidates =
+      if (isCredit) {
+        listOfNotNull(
+          fromRegex.find(normalized)?.groupValues?.getOrNull(1),
+          creditedWithByRegex.find(normalized)?.groupValues?.getOrNull(1),
+        )
+      } else {
+        listOfNotNull(
+          toRegex.find(normalized)?.groupValues?.getOrNull(1),
+          debitedWithTargetRegex.find(normalized)?.groupValues?.getOrNull(1),
+        )
+      }
+
+    for (rawCandidate in candidates) {
+      val cleaned =
+        rawCandidate
+          .replace(trailingPhoneRegex, "")
+          .trim()
+          .trimEnd('.', ',', ';')
+      if (cleaned.length in 2..48 &&
+        !cleaned.startsWith("account", ignoreCase = true) &&
+        !cleaned.startsWith("your account", ignoreCase = true) &&
+        !cleaned.startsWith("ETB", ignoreCase = true) &&
+        !cleaned.startsWith("Birr", ignoreCase = true)
+      ) {
+        return cleaned
+      }
+    }
     return null
   }
 
@@ -320,14 +340,28 @@ class EthiopianBankAdapterParser : TransactionParser {
 
     private val fromRegex =
       Regex(
-        """\b(?:received\s+from|credited\s+by|from)\s+([A-Za-z][A-Za-z0-9 .,'&-]{2,45})(?=\s+(?:on|with|to|for|at|ETB|Birr|\.)|$)""",
+        """\b(?:received\s+from|credited\s+by|from)\s+([A-Za-z][A-Za-z0-9 .,'&-]{2,45})(?=\s+(?:on|with|to|for|at|ETB|Birr|Ref|Txn|\.)|$)""",
+        RegexOption.IGNORE_CASE,
+      )
+
+    private val creditedWithByRegex =
+      Regex(
+        """\bcredited\s+(?:with\s+)?(?:ETB|Birr)\s*[0-9,]+(?:\.\d+)?\s+(?:by|from)\s+([A-Za-z][A-Za-z0-9 .,'&-]{2,45})(?=\s+(?:on|with|to|for|at|ETB|Birr|Ref|Txn|\.)|$)""",
         RegexOption.IGNORE_CASE,
       )
 
     private val toRegex =
       Regex(
-        """\b(?:sent\s+to|transferred\s+to|paid\s+to|debited\s+(?:for|to))\s+([A-Za-z][A-Za-z0-9 .,'&-]{2,45})(?=\s+(?:on|with|for|at|ETB|Birr|from|\.)|$)""",
+        """\b(?:sent\s+to|transferred\s+to|paid\s+to|debited\s+(?:for|to))\s+([A-Za-z][A-Za-z0-9 .,'&-]{2,45})(?=\s+(?:on|with|for|at|ETB|Birr|from|Ref|Txn|\.)|$)""",
         RegexOption.IGNORE_CASE,
       )
+
+    private val debitedWithTargetRegex =
+      Regex(
+        """\b(?:debited|paid|transferred|sent|withdrawn)\s+(?:with\s+)?(?:ETB|Birr)\s*[0-9,]+(?:\.\d+)?\s+(?:to|for|at)\s+([A-Za-z][A-Za-z0-9 .,'&-]{2,45})(?=\s+(?:on|with|for|at|ETB|Birr|from|Ref|Txn|\.)|$)""",
+        RegexOption.IGNORE_CASE,
+      )
+
+    private val trailingPhoneRegex = Regex("""\s+(?:\+?251|0)\d{8,10}$""")
   }
 }

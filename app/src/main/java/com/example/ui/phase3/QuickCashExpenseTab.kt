@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
@@ -39,10 +41,12 @@ import androidx.compose.material.icons.filled.Wallet
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -61,11 +65,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -97,15 +102,31 @@ fun QuickCashExpenseTab(
   onLogCashExpense: (amountText: String, presetLabel: String, categoryId: Long?, notes: String) -> String?,
   onToggleItemBalanceMask: (String) -> Unit,
   modifier: Modifier = Modifier,
+  recentCashCategoryIds: List<Long> = emptyList(),
+  listState: LazyListState = rememberLazyListState(),
 ) {
+  val haptics = LocalHapticFeedback.current
   val cashSummary = state.cashExpenseSummary
   val masked = state.securitySettings.isItemMasked(BalanceMaskKeys.HERO_CASH)
   val categoriesById = remember(state.categories) { state.categories.associateBy { it.id } }
 
-  var selectedPreset by remember { mutableStateOf(LoanAndCashCalculator.CASH_PRESETS.first()) }
-  var selectedCategoryId by remember(state.categories) {
+  val orderedPresets =
+    remember(recentCashCategoryIds, state.categories) {
+      if (recentCashCategoryIds.isEmpty()) {
+        LoanAndCashCalculator.CASH_PRESETS
+      } else {
+        LoanAndCashCalculator.CASH_PRESETS.sortedBy { preset ->
+          val resolvedId = LoanAndCashCalculator.resolvePresetCategory(preset, state.categories)?.id
+          val idx = if (resolvedId != null) recentCashCategoryIds.indexOf(resolvedId) else -1
+          if (idx >= 0) idx else Int.MAX_VALUE
+        }
+      }
+    }
+
+  var selectedPreset by remember(orderedPresets) { mutableStateOf(orderedPresets.first()) }
+  var selectedCategoryId by remember(state.categories, orderedPresets) {
     mutableStateOf(
-      LoanAndCashCalculator.resolvePresetCategory(LoanAndCashCalculator.CASH_PRESETS.first(), state.categories)?.id
+      LoanAndCashCalculator.resolvePresetCategory(orderedPresets.first(), state.categories)?.id
     )
   }
   var amountInput by remember { mutableStateOf("") }
@@ -127,6 +148,7 @@ fun QuickCashExpenseTab(
     }
 
   LazyColumn(
+    state = listState,
     modifier = modifier.fillMaxSize().testTag("cash_log_list"),
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -258,7 +280,7 @@ fun QuickCashExpenseTab(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            LoanAndCashCalculator.CASH_PRESETS.forEach { preset ->
+            orderedPresets.forEach { preset ->
               val isSelected = selectedPreset.id == preset.id
               FilterChip(
                 selected = isSelected,
@@ -282,25 +304,50 @@ fun QuickCashExpenseTab(
             }
           }
 
-          OutlinedTextField(
-            value = amountInput,
-            onValueChange = {
-              amountInput = it
-              statusMessage = null
-              isError = false
-            },
-            label = { Text("Cash Amount (ETB)") },
-            placeholder = { Text("e.g. 150") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            colors =
-              OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-              ),
-            modifier = Modifier.fillMaxWidth().testTag("cash_amount_input"),
-          )
+          Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(16.dp),
+            tonalElevation = 1.dp,
+            modifier = Modifier.fillMaxWidth().testTag("cash_amount_display"),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column {
+                Text(
+                  text = "Cash Amount (ETB)",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = if (amountInput.isEmpty()) "0.00" else amountInput,
+                  style =
+                    MaterialTheme.typography.headlineMedium.copy(
+                      fontFamily = FontFamily.Monospace,
+                      fontWeight = FontWeight.Bold,
+                    ),
+                  color =
+                    if (amountInput.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.testTag("cash_amount_input"),
+                )
+              }
+              if (amountInput.isNotEmpty()) {
+                OutlinedButton(
+                  onClick = {
+                    amountInput = ""
+                    statusMessage = null
+                    isError = false
+                  },
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("cash_keypad_clear"),
+                ) {
+                  Text("Clear")
+                }
+              }
+            }
+          }
 
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -316,6 +363,80 @@ fun QuickCashExpenseTab(
                 label = { Text("$quickAmt ETB") },
                 modifier = Modifier.testTag("cash_quick_amount_$quickAmt"),
               )
+            }
+          }
+
+          // Custom Large Numeric Keypad (avoids system keyboard friction)
+          val keypadRows =
+            listOf(
+              listOf("1", "2", "3"),
+              listOf("4", "5", "6"),
+              listOf("7", "8", "9"),
+              listOf(".", "0", "⌫"),
+            )
+          Column(
+            modifier = Modifier.fillMaxWidth().testTag("cash_custom_keypad"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            keypadRows.forEach { rowKeys ->
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                rowKeys.forEach { key ->
+                  val tag =
+                    when (key) {
+                      "." -> "cash_keypad_dot"
+                      "⌫" -> "cash_keypad_backspace"
+                      else -> "cash_keypad_$key"
+                    }
+                  FilledTonalButton(
+                    onClick = {
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      statusMessage = null
+                      isError = false
+                      amountInput =
+                        when (key) {
+                          "⌫" -> amountInput.dropLast(1)
+                          "." ->
+                            when {
+                              amountInput.contains('.') -> amountInput
+                              amountInput.isEmpty() -> "0."
+                              else -> "$amountInput."
+                            }
+                          else -> {
+                            val dotIdx = amountInput.indexOf('.')
+                            val alreadyTwoDecimals = dotIdx >= 0 && amountInput.length - dotIdx > 2
+                            when {
+                              alreadyTwoDecimals || amountInput.length >= 10 -> amountInput
+                              amountInput == "0" -> key
+                              else -> amountInput + key
+                            }
+                          }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag(tag),
+                  ) {
+                    if (key == "⌫") {
+                      Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                        contentDescription = "Backspace",
+                        modifier = Modifier.size(20.dp),
+                      )
+                    } else {
+                      Text(
+                        text = key,
+                        style =
+                          MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                          ),
+                      )
+                    }
+                  }
+                }
+              }
             }
           }
 
@@ -339,6 +460,7 @@ fun QuickCashExpenseTab(
                   noteInput,
                 )
               if (err == null) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 val loggedAmt = amountInput.trim()
                 statusMessage = "Logged $loggedAmt ETB under ${selectedPreset.label}."
                 isError = false

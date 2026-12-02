@@ -33,6 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,6 +59,7 @@ fun SavingsGoalsScreen(
   modifier: Modifier = Modifier,
 ) {
   BackHandler { onBack() }
+  val haptics = LocalHapticFeedback.current
 
   var showCreateDialog by remember { mutableStateOf(false) }
   var nameInput by remember { mutableStateOf("") }
@@ -114,6 +117,7 @@ fun SavingsGoalsScreen(
                 onClick = {
                   val target = Money.parseEtb(targetInput) ?: BigDecimal.ZERO
                   if (nameInput.isNotBlank() && target > BigDecimal.ZERO) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onCreateGoal(nameInput, target, null, null)
                     nameInput = ""
                     targetInput = ""
@@ -175,13 +179,19 @@ fun SavingsGoalsScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               Button(
-                onClick = { onContribute(goal, BigDecimal("500.00")) },
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onContribute(goal, BigDecimal("500.00"))
+                },
                 modifier = Modifier.weight(1f).testTag("goal_contribute_${goal.id}"),
               ) {
                 Text("+ 500 ETB Deposit")
               }
               OutlinedButton(
-                onClick = { onDeleteGoal(goal.id) },
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onDeleteGoal(goal.id)
+                },
                 modifier = Modifier.testTag("goal_delete_${goal.id}"),
               ) {
                 Text("Delete")

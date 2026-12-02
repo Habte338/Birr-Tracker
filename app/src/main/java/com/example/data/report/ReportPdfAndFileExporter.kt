@@ -116,7 +116,7 @@ object ReportPdfRenderer {
       canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 74f, headerBgPaint)
       canvas.drawText("Birr Tracker · Financial Statement", MARGIN, 32f, titlePaint)
       canvas.drawText(
-        "Period: ${snapshot.periodLabel}   |   Generated: ${snapshot.generatedAtLabel}   |   Currency: ETB",
+        truncateText("Scope: ${snapshot.activeFilterSummary}  |  Generated: ${snapshot.generatedAtLabel}", 92),
         MARGIN,
         54f,
         subtitlePaint,
@@ -125,8 +125,8 @@ object ReportPdfRenderer {
       var y = 94f
 
       // Summary Box
-      canvas.drawRect(MARGIN, y, PAGE_WIDTH - MARGIN, y + 82f, cardBgPaint)
-      canvas.drawText("Executive Summary", MARGIN + 12f, y + 18f, sectionPaint)
+      canvas.drawRect(MARGIN, y, PAGE_WIDTH - MARGIN, y + 98f, cardBgPaint)
+      canvas.drawText("Executive & Tax Summary", MARGIN + 12f, y + 18f, sectionPaint)
 
       val col1 = MARGIN + 12f
       val col2 = MARGIN + 190f
@@ -153,12 +153,18 @@ object ReportPdfRenderer {
       )
 
       canvas.drawText(
-        "Fees & VAT: ${Money.formatEtb(snapshot.summary.totalFees)}   |   Excluded Own Transfers: ${Money.formatEtb(snapshot.summary.excludedTransferTotal)}   |   Counted Entries: ${snapshot.summary.includedCount}",
+        "Fees: ${Money.formatEtb(snapshot.taxSummary.serviceFeesTotal)} | 15% VAT: ${Money.formatEtb(snapshot.taxSummary.vatPaidTotal)} | Deductible/Tax-Tagged (${snapshot.taxSummary.deductibleCount}): ${Money.formatEtb(snapshot.taxSummary.deductibleOrTaxTaggedExpense)}",
         col1,
-        y + 70f,
+        y + 68f,
         labelPaint,
       )
-      y += 100f
+      canvas.drawText(
+        "Excluded Own Transfers: ${Money.formatEtb(snapshot.summary.excludedTransferTotal)}   |   Counted Entries: ${snapshot.summary.includedCount}",
+        col1,
+        y + 84f,
+        labelPaint,
+      )
+      y += 116f
 
       // Account Balances
       if (snapshot.accounts.isNotEmpty()) {
@@ -297,13 +303,15 @@ object ReportPdfRenderer {
    */
   internal fun renderPureKotlinPdf(snapshot: FinancialReportSnapshot): ByteArray {
     val lines = buildList {
-      add("Birr Tracker - Financial Statement")
+      add("Birr Tracker - Financial & Tax Statement")
       add("Period: ${snapshot.periodLabel} | Generated: ${snapshot.generatedAtLabel} | Currency: ETB")
+      add("Filters: ${snapshot.activeFilterSummary}")
       add("----------------------------------------------------------------------")
-      add("EXECUTIVE SUMMARY")
+      add("EXECUTIVE & TAX SUMMARY")
       add("  Total Income: +${Money.formatEtb(snapshot.summary.totalIncome)}")
       add("  Total Expense (incl. fees): -${Money.formatEtb(snapshot.summary.totalExpense)}")
-      add("  Fees & VAT: ${Money.formatEtb(snapshot.summary.totalFees)}")
+      add("  Deductible / Tax-Tagged (${snapshot.taxSummary.deductibleCount}): ${Money.formatEtb(snapshot.taxSummary.deductibleOrTaxTaggedExpense)}")
+      add("  Service Fees: ${Money.formatEtb(snapshot.taxSummary.serviceFeesTotal)} | 15% VAT Paid: ${Money.formatEtb(snapshot.taxSummary.vatPaidTotal)}")
       add("  Net Cashflow: ${Money.formatEtb(snapshot.summary.netCashflow, includeSign = true)}")
       add("  Excluded Own Transfers: ${Money.formatEtb(snapshot.summary.excludedTransferTotal)}")
       add("  Counted Entries: ${snapshot.summary.includedCount}")

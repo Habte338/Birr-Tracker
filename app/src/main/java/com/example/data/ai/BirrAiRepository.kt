@@ -298,9 +298,16 @@ class BirrAiRepository @Inject constructor(
       optionalProperties = listOf("counterpartyOrMerchant", "accountHint", "notes"),
     )
 
-  private suspend fun loadPreferences(): AiProviderPreferences =
-    runCatching { preferencesRepository.aiProviderPreferences.first() }
-      .getOrDefault(AiProviderPreferences())
+  private suspend fun loadPreferences(): AiProviderPreferences {
+    val prefs =
+      runCatching { preferencesRepository.aiProviderPreferences.first() }
+        .getOrDefault(AiProviderPreferences())
+    val optOuts =
+      runCatching { preferencesRepository.aiPrivacyOptOutProviders.first() }
+        .getOrDefault(emptySet())
+    return if (optOuts.isEmpty()) prefs
+    else prefs.copy(enabledProviders = prefs.enabledProviders - optOuts)
+  }
 
   /**
    * Parses recorded M4A/AAC audio (English or Amharic / አማርኛ) with free-tier Gemini multimodal.
@@ -505,6 +512,34 @@ class BirrAiRepository @Inject constructor(
     }
   }
 
+  fun buildSpendingInsightsPromptPreview(
+    userQuestion: String,
+    accounts: List<Account>,
+    transactions: List<Transaction>,
+    categories: List<Category>,
+  ): String {
+    val categoriesById = categories.associateBy { it.id }
+    val accountSummaries =
+      accounts.joinToString("\n") { acc ->
+        "- ${acc.displayName} (${acc.senderType.name}): balance ${acc.currency} ${acc.currentBalance?.toPlainString() ?: "unknown"}"
+      }
+    val recentTxSummaries =
+      transactions.take(30).joinToString("\n") { tx ->
+        val cat = tx.categoryId?.let { categoriesById[it]?.name } ?: "Uncategorized"
+        "- [${tx.type.name}] ${tx.currency} ${tx.amount.toPlainString()} (fees ${tx.totalFees.toPlainString()}) | $cat | ${tx.counterpartyName ?: tx.billerName ?: "Unknown"} | excluded=${tx.isExcludedFromTotals}"
+      }
+
+    return buildString {
+      appendLine("You are the Birr Tracker personal finance assistant. Answer concisely in plain English with ETB amounts.")
+      appendLine("Exclude transactions marked excluded=true from income and expense totals.")
+      appendLine("Accounts:")
+      appendLine(accountSummaries.ifBlank { "- None imported yet" })
+      appendLine("Recent parsed ledger entries (up to 30):")
+      appendLine(recentTxSummaries.ifBlank { "- No transactions parsed yet" })
+      appendLine("User question: $userQuestion")
+    }
+  }
+
   fun streamSpendingInsights(
     userQuestion: String,
     accounts: List<Account>,
@@ -514,26 +549,13 @@ class BirrAiRepository @Inject constructor(
     flow {
         emit(AiStreamState.Loading)
         val prefs = loadPreferences()
-        val categoriesById = categories.associateBy { it.id }
-        val accountSummaries =
-          accounts.joinToString("\n") { acc ->
-            "- ${acc.displayName} (${acc.senderType.name}): balance ETB ${acc.currentBalance?.toPlainString() ?: "unknown"}"
-          }
-        val recentTxSummaries =
-          transactions.take(30).joinToString("\n") { tx ->
-            val cat = tx.categoryId?.let { categoriesById[it]?.name } ?: "Uncategorized"
-            "- [${tx.type.name}] ETB ${tx.amount.toPlainString()} (fees ${tx.totalFees.toPlainString()}) | $cat | ${tx.counterpartyName ?: tx.billerName ?: "Unknown"} | excluded=${tx.isExcludedFromTotals}"
-          }
-
-        val prompt = buildString {
-          appendLine("You are the Birr Tracker personal finance assistant. Answer concisely in plain English with ETB amounts.")
-          appendLine("Exclude transactions marked excluded=true from income and expense totals.")
-          appendLine("Accounts:")
-          appendLine(accountSummaries.ifBlank { "- None imported yet" })
-          appendLine("Recent parsed ledger entries (up to 30):")
-          appendLine(recentTxSummaries.ifBlank { "- No transactions parsed yet" })
-          appendLine("User question: $userQuestion")
-        }
+        val prompt =
+          buildSpendingInsightsPromptPreview(
+            userQuestion = userQuestion,
+            accounts = accounts,
+            transactions = transactions,
+            categories = categories,
+          )
 
         val outcome =
           aiProviderClient.streamOrFallback(

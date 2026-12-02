@@ -2,6 +2,7 @@ package com.example.ui.home
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,8 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -48,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.security.BalanceMaskKeys
 import com.example.domain.calendar.EthiopianCalendar
+import com.example.domain.model.CalendarMode
 import com.example.domain.model.Money
 import com.example.domain.model.Transaction
 import com.example.domain.model.TransactionType
@@ -56,6 +61,7 @@ import com.example.ui.theme.AnimatedBirrBalanceText
 import com.example.ui.theme.BirrCard
 import com.example.ui.theme.BirrSectionHeader
 import com.example.ui.theme.BirrSkeletonCard
+import com.example.ui.theme.birrStaggeredEntrance
 import com.example.ui.theme.BudgetRingExceeded
 import com.example.ui.theme.BudgetRingSafe
 import com.example.ui.theme.BudgetRingWarning
@@ -80,6 +86,9 @@ fun HomeTab(
   onToggleBalanceMask: () -> Unit,
   onToggleItemBalanceMask: (String) -> Unit,
   modifier: Modifier = Modifier,
+  calendarMode: CalendarMode = CalendarMode.GREGORIAN,
+  isAmharic: Boolean = false,
+  listState: LazyListState = rememberLazyListState(),
 ) {
   val masked = state.securitySettings.isItemMasked(BalanceMaskKeys.HERO_LEDGER)
   val nowMillis = remember { System.currentTimeMillis() }
@@ -89,10 +98,16 @@ fun HomeTab(
       .format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.US))
   }
 
-  val dateSubtitle = "${ethiopianDate.formatShort(false)} · $gregDateLabel"
+  val dateSubtitle =
+    when (calendarMode) {
+      CalendarMode.GREGORIAN -> gregDateLabel
+      CalendarMode.ETHIOPIAN -> "${ethiopianDate.formatShort(isAmharic)} ${if (isAmharic) "ዓ.ም." else "E.C."}"
+      CalendarMode.BOTH -> "${ethiopianDate.formatShort(isAmharic)} · $gregDateLabel"
+    }
   val reviewCount = state.periodSummary.needsReviewCount + state.unparsedSms.size
 
   LazyColumn(
+    state = listState,
     modifier = modifier.fillMaxSize().testTag("home_tab_list"),
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -201,7 +216,7 @@ fun HomeTab(
               Surface(
                 color = HeroAccentGold,
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).testTag("home_review_chip"),
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onOpenReviewQueue).testTag("home_review_chip"),
               ) {
                 Row(
                   modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -251,7 +266,8 @@ fun HomeTab(
     item {
       BirrSectionHeader(
         title = "Accounts & Wallets",
-        trailingText = "${state.accounts.size} active",
+        trailingText = "Manage (${state.accounts.size})",
+        modifier = Modifier.clickable(onClick = onOpenAccounts).testTag("home_open_accounts_header"),
       )
     }
 
@@ -419,8 +435,14 @@ fun HomeTab(
         }
       }
     } else {
-      items(state.allTransactions.take(5), key = { it.id }) { tx ->
-        HomeTransactionRowCard(tx = tx, masked = masked)
+      itemsIndexed(state.allTransactions.take(5), key = { _, tx -> tx.id }) { idx, tx ->
+        HomeTransactionRowCard(
+          tx = tx,
+          masked = masked,
+          calendarMode = calendarMode,
+          isAmharic = isAmharic,
+          modifier = Modifier.birrStaggeredEntrance(idx),
+        )
       }
     }
   }
@@ -477,14 +499,16 @@ private fun SummaryStripTile(
 private fun HomeTransactionRowCard(
   tx: Transaction,
   masked: Boolean,
+  calendarMode: CalendarMode = CalendarMode.GREGORIAN,
+  isAmharic: Boolean = false,
+  modifier: Modifier = Modifier,
 ) {
   val isIncome = tx.type == TransactionType.INCOME || tx.type == TransactionType.TRANSFER_IN
-  val timeText = remember(tx.timestamp) {
-    Instant.ofEpochMilli(tx.timestamp).atZone(ZoneId.of("Africa/Addis_Ababa"))
-      .format(DateTimeFormatter.ofPattern("dd MMM · HH:mm", Locale.US))
+  val timeText = remember(tx.timestamp, calendarMode, isAmharic) {
+    EthiopianCalendar.formatDateWithTime(tx.timestamp, calendarMode, isAmharic)
   }
 
-  BirrCard(modifier = Modifier.fillMaxWidth().testTag("home_tx_row_${tx.id}")) {
+  BirrCard(modifier = modifier.fillMaxWidth().testTag("home_tx_row_${tx.id}")) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(14.dp),
       verticalAlignment = Alignment.CenterVertically,

@@ -24,11 +24,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -83,6 +87,7 @@ import com.example.domain.notifications.SummaryPeriod
 import com.example.ui.phase3.BirrTrackerUiState
 import com.example.ui.theme.BirrCard
 import com.example.ui.theme.SemanticIncome
+import java.math.BigDecimal
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -109,6 +114,12 @@ fun SecuritySettingsTab(
   onSendLoanReminderNow: () -> String = { "" },
   calendarMode: CalendarMode = CalendarMode.GREGORIAN,
   onSelectCalendarMode: (CalendarMode) -> Unit = {},
+  quickAddNotificationEnabled: Boolean = false,
+  onToggleQuickAddNotification: (Boolean) -> Unit = {},
+  listState: LazyListState = rememberLazyListState(),
+  onToggleReduceMotion: (Boolean) -> Unit = {},
+  usdExchangeRateToEtb: BigDecimal = Money.DEFAULT_USD_RATE_ETB,
+  onUpdateUsdExchangeRate: (BigDecimal) -> Unit = {},
 ) {
   val context = LocalContext.current
   val security = state.securitySettings
@@ -131,9 +142,13 @@ fun SecuritySettingsTab(
   var showRemovePinDialog by remember { mutableStateOf(false) }
   var securityMessage by remember { mutableStateOf<String?>(null) }
   var summaryPreviewStatus by remember { mutableStateOf<String?>(null) }
+  var usdRateText by remember(usdExchangeRateToEtb) { mutableStateOf(usdExchangeRateToEtb.toPlainString()) }
+  var usdRateStatus by remember { mutableStateOf<String?>(null) }
+  var usdRateError by remember { mutableStateOf<String?>(null) }
 
   Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
+      state = listState,
       modifier = Modifier.fillMaxSize().testTag("security_list"),
       contentPadding = PaddingValues(16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -476,6 +491,124 @@ fun SecuritySettingsTab(
               )
             }
           }
+
+          HorizontalDivider()
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(
+              modifier = Modifier.weight(1f).padding(end = 12.dp),
+              verticalAlignment = Alignment.Top,
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Animation,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 2.dp),
+              )
+              Spacer(modifier = Modifier.width(10.dp))
+              Column {
+                Text(
+                  text = "Reduce Motion (In-App)",
+                  style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                  text = "Disables count-up animations, staggered reveals, and spring effects inside Birr Tracker",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+            Switch(
+              checked = security.reduceMotionEnabled,
+              onCheckedChange = onToggleReduceMotion,
+              modifier = Modifier.testTag("reduce_motion_switch"),
+            )
+          }
+        }
+      }
+    }
+
+    // Currency & Exchange Rate Card
+    item {
+      BirrCard(
+        modifier = Modifier.fillMaxWidth().testTag("usd_exchange_rate_card"),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+              imageVector = Icons.Filled.CurrencyExchange,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = "Currency & USD Exchange Rate",
+              style = MaterialTheme.typography.titleMedium,
+              modifier = Modifier.semantics { heading() },
+            )
+          }
+          Text(
+            text = "Current default conversion for USD remittances & multi-currency totals: 1 USD = ${Money.formatEtb(usdExchangeRateToEtb)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            OutlinedTextField(
+              value = usdRateText,
+              onValueChange = { raw ->
+                if (raw.all { it.isDigit() || it == '.' }) {
+                  usdRateText = raw
+                  usdRateError = null
+                  usdRateStatus = null
+                }
+              },
+              label = { Text("1 USD in ETB") },
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+              isError = usdRateError != null,
+              modifier = Modifier.weight(1f).testTag("usd_rate_input"),
+            )
+            Button(
+              onClick = {
+                val parsed = usdRateText.trim().toBigDecimalOrNull()
+                if (parsed == null || parsed <= BigDecimal.ZERO) {
+                  usdRateError = "Enter a valid positive ETB rate."
+                } else {
+                  val normalized = Money.normalizeScale(parsed)
+                  onUpdateUsdExchangeRate(normalized)
+                  usdRateText = normalized.toPlainString()
+                  usdRateError = null
+                  usdRateStatus = "Saved exchange rate: 1 USD = ${Money.formatEtb(normalized)}"
+                }
+              },
+              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("save_usd_rate_btn"),
+            ) {
+              Text("Save Rate")
+            }
+          }
+          usdRateError?.let { err ->
+            Text(
+              text = err,
+              color = MaterialTheme.colorScheme.error,
+              style = MaterialTheme.typography.bodySmall,
+            )
+          }
+          usdRateStatus?.let { ok ->
+            Text(
+              text = ok,
+              color = MaterialTheme.colorScheme.primary,
+              style = MaterialTheme.typography.bodySmall,
+              modifier = Modifier.testTag("usd_rate_status_text"),
+            )
+          }
         }
       }
     }
@@ -559,6 +692,19 @@ fun SecuritySettingsTab(
             checked = notifications.weeklyLoanRemindersEnabled,
             onCheckedChange = onToggleWeeklyLoanReminders,
             switchTestTag = "weekly_loan_reminder_switch",
+          )
+
+          NotificationSettingSwitchRow(
+            title = "Persistent Quick-Add Cash Notification",
+            subtitle = "Pin a status-bar shortcut for instant 1-tap cash expense logging",
+            checked = quickAddNotificationEnabled,
+            onCheckedChange = { enabled ->
+              if (enabled && !hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+              }
+              onToggleQuickAddNotification(enabled)
+            },
+            switchTestTag = "quick_add_notification_switch",
           )
 
           Text(
