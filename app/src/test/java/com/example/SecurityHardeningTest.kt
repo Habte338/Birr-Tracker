@@ -63,7 +63,7 @@ class SecurityHardeningTest {
     assertTrue(PinHashManager.isValidPinFormat("2580"))
     assertTrue(PinHashManager.isValidPinFormat("123456"))
     assertFalse(PinHashManager.isValidPinFormat("123"))
-    assertFalse(PinHashManager.isValidPinFormat("1234567"))
+    assertFalse(PinHashManager.isValidPinFormat("12345678"))
     assertFalse(PinHashManager.isValidPinFormat("12ab"))
 
     val rec1 = PinHashManager.hashPin("2580")

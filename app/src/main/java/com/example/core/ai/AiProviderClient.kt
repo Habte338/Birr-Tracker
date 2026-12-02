@@ -790,6 +790,9 @@ class AiProviderClient(
     return Result.failure(AiAllProvidersFailedException(combined, attempts))
   }
 
+  fun resolveCandidateProviders(preferences: AiProviderPreferences): List<AiProvider> =
+    orderedConfiguredProviders(preferences, keyStorage.getAllSavedKeys())
+
   /**
    * Streams from the first provider if Gemini Firebase AI Logic is selected and no personal key is
    * overriding it; otherwise falls back automatically across all ordered configured providers and
@@ -799,6 +802,24 @@ class AiProviderClient(
     preferences: AiProviderPreferences,
     prompt: String,
     systemInstruction: String,
+    onStreamingChunk: suspend (textSoFar: String, provider: AiProvider, modelName: String) -> Unit,
+  ): Result<AiExecutionResult> =
+    streamOrFallback(
+      preferences = preferences,
+      request =
+        AiTextRequest(
+          prompt = prompt,
+          systemInstruction = systemInstruction,
+          forceJson = false,
+          maxOutputTokens = 1024,
+          timeoutMs = 35_000L,
+        ),
+      onStreamingChunk = onStreamingChunk,
+    )
+
+  suspend fun streamOrFallback(
+    preferences: AiProviderPreferences,
+    request: AiTextRequest,
     onStreamingChunk: suspend (textSoFar: String, provider: AiProvider, modelName: String) -> Unit,
   ): Result<AiExecutionResult> {
     val savedKeys = keyStorage.getAllSavedKeys()
@@ -820,7 +841,7 @@ class AiProviderClient(
           val accumulated = StringBuilder()
           try {
             withTimeout(45_000L) {
-              remoteGateway.streamWithFirebaseAi(freeModel, prompt).collect { chunk ->
+              remoteGateway.streamWithFirebaseAi(freeModel, request.prompt).collect { chunk ->
                 accumulated.append(chunk)
                 onStreamingChunk(accumulated.toString(), AiProvider.GEMINI, freeModel)
               }
@@ -860,14 +881,7 @@ class AiProviderClient(
         val singleResult =
           executeWithFallback(
             preferences = AiProviderPreferences(listOf(provider), setOf(provider)),
-            request =
-              AiTextRequest(
-                prompt = prompt,
-                systemInstruction = systemInstruction,
-                forceJson = false,
-                maxOutputTokens = 1024,
-                timeoutMs = 35_000L,
-              ),
+            request = request,
           )
         if (singleResult.isSuccess) {
           val ok = singleResult.getOrThrow()

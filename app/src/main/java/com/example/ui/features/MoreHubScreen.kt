@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.Icon
@@ -55,6 +56,7 @@ fun MoreHubScreen(
     }
 
     val features = listOf(
+      Triple("settings", "Settings", "Appearance, Security, Accounts & SMS, AI, Notifications, Backup & Data"),
       Triple("security", "App Lock, Themes & Calendar", "Configure PIN, biometric lock, light/dark themes & Ethiopian calendar"),
       Triple("scanner", "SMS Scanner, Paste & Senders", "Scan SMS inbox, paste bank/Telebirr SMS or detect bank senders"),
       Triple("accounts", "Accounts & Balances", "View and rename connected bank/Telebirr accounts & audit chains"),
@@ -87,6 +89,7 @@ fun MoreHubScreen(
         ) {
           Icon(
             imageVector = when (key) {
+              "settings" -> Icons.Filled.Settings
               "security" -> Icons.Filled.Security
               "scanner" -> Icons.Filled.Sms
               "accounts" -> Icons.Filled.AccountBalanceWallet

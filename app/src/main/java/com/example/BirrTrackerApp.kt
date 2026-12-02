@@ -53,6 +53,8 @@ class BirrTrackerApp : Application(), Configuration.Provider {
             dailyEnabled = notifPrefs.dailySummaryEnabled,
             weeklyEnabled = notifPrefs.weeklySummaryEnabled,
             monthlyEnabled = notifPrefs.monthlySummaryEnabled,
+            deliveryHour = notifPrefs.summaryHour,
+            deliveryMinute = notifPrefs.summaryMinute,
           )
           loanReminderScheduler.syncSchedule(notifPrefs.weeklyLoanRemindersEnabled)
         }
@@ -63,17 +65,30 @@ class BirrTrackerApp : Application(), Configuration.Provider {
         combine(
             transactionRepository.observeAllTransactions(),
             preferencesRepository.usdExchangeRateToEtb,
-          ) { txs, usdRate -> txs to usdRate }
+            preferencesRepository.widgetEnabled,
+            preferencesRepository.widgetAccountIds,
+          ) { txs, usdRate, widgetEnabled, widgetAccountIds ->
+            WidgetUpdatePayload(txs, usdRate, widgetEnabled, widgetAccountIds)
+          }
           .debounce(250L)
-          .collectLatest { (txs, usdRate) ->
+          .collectLatest { payload ->
             BirrSummaryWidgetProvider.updateWidgetsWithTransactions(
               context = this@BirrTrackerApp,
-              transactions = txs,
-              usdRateToEtb = usdRate,
+              transactions = payload.transactions,
+              usdRateToEtb = payload.usdRate,
+              widgetEnabled = payload.widgetEnabled,
+              allowedAccountIds = payload.widgetAccountIds,
             )
           }
       }
         .onFailure { SecureLogger.w("AppInit", "Widget reactive refresh observer stopped", it) }
     }
   }
+
+  private data class WidgetUpdatePayload(
+    val transactions: List<com.example.domain.model.Transaction>,
+    val usdRate: java.math.BigDecimal,
+    val widgetEnabled: Boolean,
+    val widgetAccountIds: Set<Long>,
+  )
 }

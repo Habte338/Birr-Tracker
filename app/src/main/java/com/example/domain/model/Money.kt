@@ -1,5 +1,6 @@
 package com.example.domain.model
 
+import com.example.core.security.BirrNumberFormat
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat
@@ -19,6 +20,8 @@ object Money {
   val ZERO: BigDecimal = BigDecimal("0.00")
   val BALANCE_TOLERANCE: BigDecimal = BigDecimal("0.05")
   val DEFAULT_USD_RATE_ETB: BigDecimal = BigDecimal("125.00")
+
+  @Volatile var activeNumberFormat: BirrNumberFormat = BirrNumberFormat.STANDARD
 
   private val amountNumberRegex = Regex("""[-+]?\d[\d,]*(\.\d+)?""")
 
@@ -71,15 +74,33 @@ object Money {
     amount: BigDecimal,
     currency: String = DEFAULT_CURRENCY,
     includeSign: Boolean = false,
+    numberFormat: BirrNumberFormat = activeNumberFormat,
   ): String {
-    val symbols = DecimalFormatSymbols(Locale.US)
-    val formatter = DecimalFormat("#,##0.00", symbols)
+    val symbols =
+      DecimalFormatSymbols(Locale.US).apply {
+        if (numberFormat == BirrNumberFormat.SPACE_GROUPED) {
+          groupingSeparator = ' '
+        }
+      }
+    val pattern =
+      when (numberFormat) {
+        BirrNumberFormat.COMPACT_WHOLE -> "#,##0"
+        BirrNumberFormat.STANDARD,
+        BirrNumberFormat.SPACE_GROUPED -> "#,##0.00"
+      }
+    val valueToFormat =
+      if (numberFormat == BirrNumberFormat.COMPACT_WHOLE) {
+        amount.setScale(0, RoundingMode.HALF_UP)
+      } else {
+        amount
+      }
+    val formatter = DecimalFormat(pattern, symbols)
     val prefix =
       when {
         includeSign && amount > BigDecimal.ZERO -> "+"
         else -> ""
       }
-    return "$prefix$currency ${formatter.format(amount)}"
+    return "$prefix$currency ${formatter.format(valueToFormat)}"
   }
 
   fun formatDisplayEtb(
@@ -87,8 +108,9 @@ object Money {
     masked: Boolean,
     currency: String = DEFAULT_CURRENCY,
     includeSign: Boolean = false,
+    numberFormat: BirrNumberFormat = activeNumberFormat,
   ): String {
-    if (!masked) return formatEtb(amount, currency, includeSign)
+    if (!masked) return formatEtb(amount, currency, includeSign, numberFormat)
     val prefix =
       when {
         !includeSign -> ""

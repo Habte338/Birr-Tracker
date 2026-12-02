@@ -1,5 +1,6 @@
 package com.example.domain.budget
 
+import com.example.data.local.preferences.UserPreferencesRepository
 import com.example.data.notifications.BudgetNotifier
 import com.example.domain.ledger.BudgetAlertLevel
 import com.example.domain.ledger.DashboardAnalytics
@@ -40,7 +41,14 @@ class BudgetAlertEvaluator @Inject constructor(
   private val categoryRepository: CategoryRepository,
   private val transactionRepository: TransactionRepository,
   private val notifier: BudgetNotifier,
+  private val preferencesRepository: UserPreferencesRepository?,
 ) {
+  constructor(
+    budgetRepository: BudgetRepository,
+    categoryRepository: CategoryRepository,
+    transactionRepository: TransactionRepository,
+    notifier: BudgetNotifier,
+  ) : this(budgetRepository, categoryRepository, transactionRepository, notifier, null)
 
   suspend fun evaluateForTimestamp(timestampMillis: Long): List<BudgetAlertEvent> =
     evaluateForMonth(LedgerCalculator.yearMonthOf(timestampMillis))
@@ -48,6 +56,10 @@ class BudgetAlertEvaluator @Inject constructor(
   suspend fun evaluateForMonth(yearMonth: YearMonth): List<BudgetAlertEvent> {
     val budgets = budgetRepository.getBudgetsForMonth(yearMonth.toString())
     if (budgets.isEmpty()) return emptyList()
+
+    val notifSettings = preferencesRepository?.notificationSettings?.first()
+    val alert80Enabled = notifSettings?.budgetAlert80Enabled ?: true
+    val alert100Enabled = notifSettings?.budgetAlert100Enabled ?: true
 
     val categoriesById = categoryRepository.observeCategories().first().associateBy { it.id }
     val transactions = transactionRepository.observeAllTransactions().first()
@@ -63,7 +75,7 @@ class BudgetAlertEvaluator @Inject constructor(
 
       when (level) {
         BudgetAlertLevel.EXCEEDED_100 -> {
-          if (!budget.alert100Triggered) {
+          if (alert100Enabled && !budget.alert100Triggered) {
             budgetRepository.updateAlertFlags(
               budgetId = budget.id,
               alert80Triggered = true,
@@ -93,7 +105,7 @@ class BudgetAlertEvaluator @Inject constructor(
         }
 
         BudgetAlertLevel.WARNING_80 -> {
-          if (!budget.alert80Triggered) {
+          if (alert80Enabled && !budget.alert80Triggered) {
             budgetRepository.updateAlertFlags(
               budgetId = budget.id,
               alert80Triggered = true,

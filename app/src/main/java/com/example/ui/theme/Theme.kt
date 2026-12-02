@@ -7,6 +7,15 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.core.security.AnimationMode
+
+private val NoOpHapticFeedback =
+  object : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+  }
 
 private val DarkColorScheme =
   darkColorScheme(
@@ -56,13 +65,30 @@ fun BirrTrackerTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
   isAmharic: Boolean = false,
   reduceMotionOverride: Boolean = false,
+  animationModeOverride: AnimationMode? = null,
+  hapticsEnabled: Boolean = true,
   content: @Composable () -> Unit,
 ) {
   val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
   val typography = remember(isAmharic) { birrTypography(isAmharic = isAmharic) }
-  val reduceMotion = rememberSystemReduceMotion() || reduceMotionOverride
+  val systemReduceMotion = rememberSystemReduceMotion()
+  val effectiveAnimationMode =
+    when {
+      animationModeOverride != null -> animationModeOverride
+      reduceMotionOverride -> AnimationMode.REDUCED
+      systemReduceMotion -> AnimationMode.REDUCED
+      else -> AnimationMode.FULL
+    }
+  val reduceMotion = effectiveAnimationMode != AnimationMode.FULL
+  val platformHaptics = LocalHapticFeedback.current
+  val resolvedHaptics = if (hapticsEnabled) platformHaptics else NoOpHapticFeedback
 
-  CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+  CompositionLocalProvider(
+    LocalAnimationMode provides effectiveAnimationMode,
+    LocalReduceMotion provides reduceMotion,
+    LocalHapticsEnabled provides hapticsEnabled,
+    LocalHapticFeedback provides resolvedHaptics,
+  ) {
     MaterialTheme(
       colorScheme = colorScheme,
       typography = typography,

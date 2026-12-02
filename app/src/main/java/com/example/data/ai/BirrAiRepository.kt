@@ -207,6 +207,19 @@ object VoiceDraftJsonParser {
   }
 }
 
+data class PreparedAiPayload(
+  val featureLabel: String,
+  val targetProvider: AiProvider?,
+  val targetProviderLabel: String,
+  val effectivePreferences: AiProviderPreferences,
+  val request: AiTextRequest,
+  val audioBytes: ByteArray? = null,
+  val audioMimeType: String? = null,
+  val categories: List<Category> = emptyList(),
+  val accounts: List<Account> = emptyList(),
+  val rules: List<CategoryRule> = emptyList(),
+)
+
 sealed interface AiStreamState {
   data object Idle : AiStreamState
 
@@ -309,6 +322,106 @@ class BirrAiRepository @Inject constructor(
     else prefs.copy(enabledProviders = prefs.enabledProviders - optOuts)
   }
 
+  private fun resolveProviderDisplay(
+    effectivePrefs: AiProviderPreferences,
+    audioOnly: Boolean = false,
+  ): Pair<AiProvider?, String> {
+    if (audioOnly) {
+      return if (AiProvider.GEMINI in effectivePrefs.enabledProviders) {
+        AiProvider.GEMINI to "${AiProvider.GEMINI.displayName} (${AiProvider.GEMINI.defaultModel})"
+      } else {
+        null to "Gemini disabled or opted out (Audio requires Gemini)"
+      }
+    }
+    val candidate = aiProviderClient.resolveCandidateProviders(effectivePrefs).firstOrNull()
+    val label =
+      if (candidate != null) "${candidate.displayName} (${candidate.defaultModel})"
+      else "No active AI provider enabled (opted out or missing key)"
+    return candidate to label
+  }
+
+  private fun anonymizeForAi(input: String): String =
+    SecureLogger.redactSecrets(input)
+      .replace(Regex("""\+?251[79]\d{8}"""), "[PHONE_REDACTED]")
+      .replace(Regex("""\b0[79]\d{8}\b"""), "[PHONE_REDACTED]")
+
+  suspend fun prepareVoiceAudioPayload(
+    audioBytes: ByteArray,
+    mimeType: String,
+    categories: List<Category>,
+    accounts: List<Account>,
+    rules: List<CategoryRule> = emptyList(),
+  ): Result<PreparedAiPayload> {
+    if (audioBytes.isEmpty()) {
+      return Result.failure(IllegalArgumentException("Audio clip is empty."))
+    }
+    val prefs = loadPreferences()
+    val (targetProvider, targetLabel) = resolveProviderDisplay(prefs, audioOnly = true)
+    val prompt =
+      anonymizeForAi(
+        buildVoicePrompt(spokenText = null, categories = categories, accounts = accounts, rules = rules)
+      )
+    val request =
+      AiTextRequest(
+        prompt = prompt,
+        systemInstruction =
+          "Return ONLY a JSON object with keys: transcript, detectedLanguage, amountText, transactionType, counterpartyOrMerchant, categoryName, accountHint, notes, confidenceLabel.",
+        forceJson = true,
+        firebaseSchema = voiceDraftSchema,
+        maxOutputTokens = 512,
+        timeoutMs = 35_000L,
+      )
+    return Result.success(
+      PreparedAiPayload(
+        featureLabel = "Voice Audio Entry",
+        targetProvider = targetProvider,
+        targetProviderLabel = targetLabel,
+        effectivePreferences = prefs,
+        request = request,
+        audioBytes = audioBytes,
+        audioMimeType = mimeType,
+        categories = categories,
+        accounts = accounts,
+        rules = rules,
+      )
+    )
+  }
+
+  suspend fun executePreparedVoiceAudio(prepared: PreparedAiPayload): Result<VoiceParsedDraft> {
+    val bytes = prepared.audioBytes
+    val mime = prepared.audioMimeType
+    if (bytes == null || bytes.isEmpty() || mime.isNullOrBlank()) {
+      return Result.failure(IllegalArgumentException("Audio clip is empty."))
+    }
+    val execResult =
+      aiProviderClient.executeAudioWithGemini(
+        preferences = prepared.effectivePreferences,
+        audioBytes = bytes,
+        mimeType = mime,
+        prompt = prepared.request.prompt,
+        firebaseSchema = prepared.request.firebaseSchema,
+        timeoutMs = prepared.request.timeoutMs,
+      )
+    return execResult.fold(
+      onSuccess = { outcome ->
+        VoiceDraftJsonParser.parseJson(
+          outcome.text,
+          prepared.categories,
+          prepared.accounts,
+          prepared.rules,
+        ).map { draft ->
+          draft.copy(
+            provider = outcome.provider,
+            modelName = outcome.modelName,
+            attributionLabel = outcome.attributionLabel(),
+            statusBanner = outcome.attributionLabel(),
+          )
+        }
+      },
+      onFailure = { Result.failure(it) },
+    )
+  }
+
   /**
    * Parses recorded M4A/AAC audio (English or Amharic / አማርኛ) with free-tier Gemini multimodal.
    * Reports the answering model name or exact categorized error (App Check 403, Quota 429, etc.).
@@ -320,23 +433,79 @@ class BirrAiRepository @Inject constructor(
     accounts: List<Account>,
     rules: List<CategoryRule> = emptyList(),
   ): Result<VoiceParsedDraft> {
-    if (audioBytes.isEmpty()) {
-      return Result.failure(IllegalArgumentException("Audio clip is empty."))
+    val prepared =
+      prepareVoiceAudioPayload(audioBytes, mimeType, categories, accounts, rules)
+        .getOrElse { return Result.failure(it) }
+    return executePreparedVoiceAudio(prepared)
+  }
+
+  suspend fun prepareVoiceTranscriptPayload(
+    spokenText: String,
+    categories: List<Category>,
+    accounts: List<Account>,
+    rules: List<CategoryRule> = emptyList(),
+    featureLabel: String = "Voice Text Entry",
+  ): Result<PreparedAiPayload> {
+    val cleanText = spokenText.trim()
+    if (cleanText.isEmpty()) {
+      return Result.failure(IllegalArgumentException("Speak or enter a transaction phrase first."))
     }
     val prefs = loadPreferences()
-    val prompt = buildVoicePrompt(spokenText = null, categories = categories, accounts = accounts, rules = rules)
-    val execResult =
-      aiProviderClient.executeAudioWithGemini(
-        preferences = prefs,
-        audioBytes = audioBytes,
-        mimeType = mimeType,
+    val (targetProvider, targetLabel) = resolveProviderDisplay(prefs)
+    val prompt =
+      anonymizeForAi(
+        buildVoicePrompt(
+          spokenText = cleanText,
+          categories = categories,
+          accounts = accounts,
+          rules = rules,
+        )
+      )
+    val request =
+      AiTextRequest(
         prompt = prompt,
+        systemInstruction =
+          "Return ONLY a JSON object with keys: transcript, detectedLanguage, amountText, transactionType, counterpartyOrMerchant, categoryName, accountHint, notes, confidenceLabel.",
+        forceJson = true,
         firebaseSchema = voiceDraftSchema,
+        maxOutputTokens = 512,
         timeoutMs = 35_000L,
       )
+    return Result.success(
+      PreparedAiPayload(
+        featureLabel = featureLabel,
+        targetProvider = targetProvider,
+        targetProviderLabel = targetLabel,
+        effectivePreferences = prefs,
+        request = request,
+        categories = categories,
+        accounts = accounts,
+        rules = rules,
+      )
+    )
+  }
+
+  suspend fun executePreparedVoiceTranscript(prepared: PreparedAiPayload): Result<VoiceParsedDraft> {
+    val execResult =
+      aiProviderClient.executeWithFallback(
+        preferences = prepared.effectivePreferences,
+        request = prepared.request,
+      ) { raw ->
+        VoiceDraftJsonParser.parseJson(
+          raw,
+          prepared.categories,
+          prepared.accounts,
+          prepared.rules,
+        ).exceptionOrNull()?.localizedMessage
+      }
     return execResult.fold(
       onSuccess = { outcome ->
-        VoiceDraftJsonParser.parseJson(outcome.text, categories, accounts, rules).map { draft ->
+        VoiceDraftJsonParser.parseJson(
+          outcome.text,
+          prepared.categories,
+          prepared.accounts,
+          prepared.rules,
+        ).map { draft ->
           draft.copy(
             provider = outcome.provider,
             modelName = outcome.modelName,
@@ -360,47 +529,10 @@ class BirrAiRepository @Inject constructor(
     accounts: List<Account>,
     rules: List<CategoryRule> = emptyList(),
   ): Result<VoiceParsedDraft> {
-    val cleanText = spokenText.trim()
-    if (cleanText.isEmpty()) {
-      return Result.failure(IllegalArgumentException("Speak or enter a transaction phrase first."))
-    }
-    val prefs = loadPreferences()
-    val prompt =
-      buildVoicePrompt(
-        spokenText = cleanText,
-        categories = categories,
-        accounts = accounts,
-        rules = rules,
-      )
-    val request =
-      AiTextRequest(
-        prompt = prompt,
-        systemInstruction =
-          "Return ONLY a JSON object with keys: transcript, detectedLanguage, amountText, transactionType, counterpartyOrMerchant, categoryName, accountHint, notes, confidenceLabel.",
-        forceJson = true,
-        firebaseSchema = voiceDraftSchema,
-        maxOutputTokens = 512,
-        timeoutMs = 35_000L,
-      )
-    val execResult =
-      aiProviderClient.executeWithFallback(preferences = prefs, request = request) { raw ->
-        VoiceDraftJsonParser.parseJson(raw, categories, accounts, rules)
-          .exceptionOrNull()
-          ?.localizedMessage
-      }
-    return execResult.fold(
-      onSuccess = { outcome ->
-        VoiceDraftJsonParser.parseJson(outcome.text, categories, accounts, rules).map { draft ->
-          draft.copy(
-            provider = outcome.provider,
-            modelName = outcome.modelName,
-            attributionLabel = outcome.attributionLabel(),
-            statusBanner = outcome.attributionLabel(),
-          )
-        }
-      },
-      onFailure = { Result.failure(it) },
-    )
+    val prepared =
+      prepareVoiceTranscriptPayload(spokenText, categories, accounts, rules)
+        .getOrElse { return Result.failure(it) }
+    return executePreparedVoiceTranscript(prepared)
   }
 
   /** Explicit user-triggered offline fallback when no AI provider is available. */
@@ -454,12 +586,13 @@ class BirrAiRepository @Inject constructor(
     }
   }
 
-  suspend fun suggestCategory(
+  suspend fun prepareCategorySuggestionPayload(
     transaction: Transaction,
     categories: List<Category>,
     rules: List<CategoryRule> = emptyList(),
-  ): Result<AiCategorySuggestion> {
+  ): PreparedAiPayload {
     val prefs = loadPreferences()
+    val (targetProvider, targetLabel) = resolveProviderDisplay(prefs)
     val allowedNames = categories.map { it.name }
     val categoriesById = categories.associateBy { it.id }
     val personHints =
@@ -468,15 +601,18 @@ class BirrAiRepository @Inject constructor(
         .take(10)
         .mapNotNull { r -> categoriesById[r.categoryId]?.name?.let { "${r.pattern} -> $it" } }
 
-    val prompt = buildString {
-      appendLine("Categorize this Ethiopian ETB transaction and return JSON with keys: categoryName, confidenceLabel (HIGH/MEDIUM/LOW), rationale.")
-      appendLine("Choose strictly ONE categoryName from: ${allowedNames.joinToString(", ")}")
-      appendLine("Channel: ${transaction.rawSender}, Type: ${transaction.type.name}, Amount ETB: ${transaction.amount.toPlainString()}")
-      appendLine("Counterparty: ${transaction.counterpartyName ?: "Unknown"}, Biller: ${transaction.billerName ?: "None"}, Package: ${transaction.packageName ?: "None"}")
-      if (personHints.isNotEmpty()) {
-        appendLine("User rules: ${personHints.joinToString("; ")}")
-      }
-    }
+    val prompt =
+      anonymizeForAi(
+        buildString {
+          appendLine("Categorize this Ethiopian ETB transaction and return JSON with keys: categoryName, confidenceLabel (HIGH/MEDIUM/LOW), rationale.")
+          appendLine("Choose strictly ONE categoryName from: ${allowedNames.joinToString(", ")}")
+          appendLine("Channel: ${transaction.rawSender}, Type: ${transaction.type.name}, Amount ETB: ${transaction.amount.toPlainString()}")
+          appendLine("Counterparty: ${transaction.counterpartyName ?: "Unknown"}, Biller: ${transaction.billerName ?: "None"}, Package: ${transaction.packageName ?: "None"}")
+          if (personHints.isNotEmpty()) {
+            appendLine("User rules: ${personHints.joinToString("; ")}")
+          }
+        }
+      )
 
     val request =
       AiTextRequest(
@@ -488,9 +624,25 @@ class BirrAiRepository @Inject constructor(
         maxOutputTokens = 256,
         timeoutMs = 30_000L,
       )
+    return PreparedAiPayload(
+      featureLabel = "Category Suggestion",
+      targetProvider = targetProvider,
+      targetProviderLabel = targetLabel,
+      effectivePreferences = prefs,
+      request = request,
+      categories = categories,
+      rules = rules,
+    )
+  }
 
+  suspend fun executePreparedCategorySuggestion(
+    prepared: PreparedAiPayload,
+  ): Result<AiCategorySuggestion> {
     val execResult =
-      aiProviderClient.executeWithFallback(preferences = prefs, request = request) { raw ->
+      aiProviderClient.executeWithFallback(
+        preferences = prepared.effectivePreferences,
+        request = prepared.request,
+      ) { raw ->
         runCatching {
           val obj = JSONObject(AiProviderClient.normalizeJsonPayload(raw))
           require(obj.optString("categoryName", "").isNotBlank()) {
@@ -512,6 +664,15 @@ class BirrAiRepository @Inject constructor(
     }
   }
 
+  suspend fun suggestCategory(
+    transaction: Transaction,
+    categories: List<Category>,
+    rules: List<CategoryRule> = emptyList(),
+  ): Result<AiCategorySuggestion> {
+    val prepared = prepareCategorySuggestionPayload(transaction, categories, rules)
+    return executePreparedCategorySuggestion(prepared)
+  }
+
   fun buildSpendingInsightsPromptPreview(
     userQuestion: String,
     accounts: List<Account>,
@@ -529,40 +690,61 @@ class BirrAiRepository @Inject constructor(
         "- [${tx.type.name}] ${tx.currency} ${tx.amount.toPlainString()} (fees ${tx.totalFees.toPlainString()}) | $cat | ${tx.counterpartyName ?: tx.billerName ?: "Unknown"} | excluded=${tx.isExcludedFromTotals}"
       }
 
-    return buildString {
-      appendLine("You are the Birr Tracker personal finance assistant. Answer concisely in plain English with ETB amounts.")
-      appendLine("Exclude transactions marked excluded=true from income and expense totals.")
-      appendLine("Accounts:")
-      appendLine(accountSummaries.ifBlank { "- None imported yet" })
-      appendLine("Recent parsed ledger entries (up to 30):")
-      appendLine(recentTxSummaries.ifBlank { "- No transactions parsed yet" })
-      appendLine("User question: $userQuestion")
-    }
+    return anonymizeForAi(
+      buildString {
+        appendLine("You are the Birr Tracker personal finance assistant. Answer concisely in plain English with ETB amounts.")
+        appendLine("Exclude transactions marked excluded=true from income and expense totals.")
+        appendLine("Accounts:")
+        appendLine(accountSummaries.ifBlank { "- None imported yet" })
+        appendLine("Recent parsed ledger entries (up to 30):")
+        appendLine(recentTxSummaries.ifBlank { "- No transactions parsed yet" })
+        appendLine("User question: $userQuestion")
+      }
+    )
   }
 
-  fun streamSpendingInsights(
+  suspend fun prepareSpendingInsightsPayload(
     userQuestion: String,
     accounts: List<Account>,
     transactions: List<Transaction>,
     categories: List<Category>,
-  ): Flow<AiStreamState> =
+  ): PreparedAiPayload {
+    val prefs = loadPreferences()
+    val (targetProvider, targetLabel) = resolveProviderDisplay(prefs)
+    val prompt =
+      buildSpendingInsightsPromptPreview(
+        userQuestion = userQuestion,
+        accounts = accounts,
+        transactions = transactions,
+        categories = categories,
+      )
+    val request =
+      AiTextRequest(
+        prompt = prompt,
+        systemInstruction =
+          "You are the Birr Tracker personal finance assistant. Answer concisely in plain English with ETB amounts.",
+        forceJson = false,
+        maxOutputTokens = 1024,
+        timeoutMs = 35_000L,
+      )
+    return PreparedAiPayload(
+      featureLabel = "AI Spending Insights",
+      targetProvider = targetProvider,
+      targetProviderLabel = targetLabel,
+      effectivePreferences = prefs,
+      request = request,
+      accounts = accounts,
+      categories = categories,
+    )
+  }
+
+  fun executePreparedSpendingInsights(prepared: PreparedAiPayload): Flow<AiStreamState> =
     flow {
         emit(AiStreamState.Loading)
-        val prefs = loadPreferences()
-        val prompt =
-          buildSpendingInsightsPromptPreview(
-            userQuestion = userQuestion,
-            accounts = accounts,
-            transactions = transactions,
-            categories = categories,
-          )
-
         val outcome =
           aiProviderClient.streamOrFallback(
-            preferences = prefs,
-            prompt = prompt,
-            systemInstruction =
-              "You are the Birr Tracker personal finance assistant. Answer concisely in plain English with ETB amounts.",
+            preferences = prepared.effectivePreferences,
+            request = prepared.request,
             onStreamingChunk = { textSoFar, provider, modelName ->
               emit(AiStreamState.Streaming(textSoFar, provider, modelName))
             },
@@ -602,6 +784,18 @@ class BirrAiRepository @Inject constructor(
           )
         emit(AiStreamState.Error("${classified.kind.label}: ${classified.detail}"))
       }
+
+  fun streamSpendingInsights(
+    userQuestion: String,
+    accounts: List<Account>,
+    transactions: List<Transaction>,
+    categories: List<Category>,
+  ): Flow<AiStreamState> =
+    flow {
+      emit(AiStreamState.Loading)
+      val prepared = prepareSpendingInsightsPayload(userQuestion, accounts, transactions, categories)
+      executePreparedSpendingInsights(prepared).collect { emit(it) }
+    }
 
   private companion object {
     const val TAG = "BirrAiRepo"

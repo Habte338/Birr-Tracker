@@ -10,11 +10,15 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.example.core.ai.AiProvider
 import com.example.core.ai.AiProviderPreferences
+import com.example.core.security.AnimationMode
 import com.example.core.security.AppLanguage
 import com.example.core.security.AppThemeMode
+import com.example.core.security.BirrNumberFormat
+import com.example.core.security.LedgerDefaultPeriod
 import com.example.core.security.NotificationSettingsConfig
 import com.example.core.security.PinHashManager
 import com.example.core.security.SecuritySettingsConfig
+import com.example.core.security.SenderChannelCatalog
 import com.example.domain.model.CalendarMode
 import com.example.domain.model.Money
 import com.example.domain.model.SenderConfiguration
@@ -50,6 +54,17 @@ class UserPreferencesRepository @Inject constructor(
 
   val securitySettings: Flow<SecuritySettingsConfig> =
     dataStore.data.map { prefs ->
+      val legacyReduceMotion = prefs[KEY_REDUCE_MOTION_ENABLED] ?: false
+      val storedAnimMode =
+        AnimationMode.fromStorageKey(prefs[KEY_ANIMATION_MODE])
+          ?: if (prefs[KEY_REDUCE_MOTION_ENABLED] == true) AnimationMode.REDUCED else null
+      val resolvedReduceMotion =
+        when (storedAnimMode) {
+          AnimationMode.FULL -> false
+          AnimationMode.REDUCED,
+          AnimationMode.OFF -> true
+          null -> legacyReduceMotion
+        }
       SecuritySettingsConfig(
         appLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
         biometricEnabled = prefs[KEY_BIOMETRIC_ENABLED] ?: false,
@@ -63,7 +78,10 @@ class UserPreferencesRepository @Inject constructor(
         revealedBalanceKeys = prefs[KEY_REVEALED_BALANCE_KEYS] ?: emptySet(),
         themeMode = AppThemeMode.fromStorageKey(prefs[KEY_THEME_MODE]),
         appLanguage = AppLanguage.fromStorageKey(prefs[KEY_APP_LANGUAGE]),
-        reduceMotionEnabled = prefs[KEY_REDUCE_MOTION_ENABLED] ?: false,
+        reduceMotionEnabled = resolvedReduceMotion,
+        animationMode = storedAnimMode,
+        hapticsEnabled = prefs[KEY_HAPTICS_ENABLED] ?: true,
+        numberFormat = BirrNumberFormat.fromStorageKey(prefs[KEY_NUMBER_FORMAT]),
       )
     }
 
@@ -77,6 +95,10 @@ class UserPreferencesRepository @Inject constructor(
         monthlySummaryEnabled = prefs[KEY_MONTHLY_SUMMARY_ENABLED] ?: true,
         weeklyLoanRemindersEnabled = prefs[KEY_WEEKLY_LOAN_REMINDERS_ENABLED] ?: true,
         lastAutoScanAtMillis = prefs[KEY_LAST_AUTO_SCAN_MS] ?: 0L,
+        summaryHour = (prefs[KEY_SUMMARY_HOUR] ?: 20).coerceIn(0, 23),
+        summaryMinute = (prefs[KEY_SUMMARY_MINUTE] ?: 0).coerceIn(0, 59),
+        budgetAlert80Enabled = prefs[KEY_BUDGET_ALERT_80_ENABLED] ?: true,
+        budgetAlert100Enabled = prefs[KEY_BUDGET_ALERT_100_ENABLED] ?: true,
       )
     }
 
@@ -136,6 +158,28 @@ class UserPreferencesRepository @Inject constructor(
   val lastCloudSyncAtMillis: Flow<Long> =
     dataStore.data.map { prefs -> prefs[KEY_LAST_CLOUD_SYNC_AT_MS] ?: 0L }
 
+  val cloudSyncEnabled: Flow<Boolean> =
+    dataStore.data.map { prefs -> prefs[KEY_CLOUD_SYNC_ENABLED] ?: true }
+
+  val disabledSenders: Flow<Set<String>> =
+    dataStore.data.map { prefs -> prefs[KEY_DISABLED_SENDERS] ?: emptySet() }
+
+  val ownTransferMatchingEnabled: Flow<Boolean> =
+    dataStore.data.map { prefs -> prefs[KEY_OWN_TRANSFER_MATCHING_ENABLED] ?: true }
+
+  val ledgerDefaultPeriod: Flow<LedgerDefaultPeriod> =
+    dataStore.data.map { prefs ->
+      LedgerDefaultPeriod.fromStorageKey(prefs[KEY_LEDGER_DEFAULT_PERIOD])
+    }
+
+  val widgetEnabled: Flow<Boolean> =
+    dataStore.data.map { prefs -> prefs[KEY_WIDGET_ENABLED] ?: true }
+
+  val widgetAccountIds: Flow<Set<Long>> =
+    dataStore.data.map { prefs ->
+      prefs[KEY_WIDGET_ACCOUNT_IDS]?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
+    }
+
   suspend fun setOnboardingCompleted(completed: Boolean) {
     dataStore.edit { prefs -> prefs[KEY_ONBOARDING_COMPLETED] = completed }
   }
@@ -175,6 +219,78 @@ class UserPreferencesRepository @Inject constructor(
 
   suspend fun setQuickAddNotificationEnabled(enabled: Boolean) {
     dataStore.edit { prefs -> prefs[KEY_QUICK_ADD_NOTIFICATION] = enabled }
+  }
+
+  suspend fun setCloudSyncEnabled(enabled: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_CLOUD_SYNC_ENABLED] = enabled }
+  }
+
+  suspend fun setHapticsEnabled(enabled: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_HAPTICS_ENABLED] = enabled }
+  }
+
+  suspend fun setNumberFormat(format: BirrNumberFormat) {
+    dataStore.edit { prefs -> prefs[KEY_NUMBER_FORMAT] = format.storageKey }
+  }
+
+  suspend fun setSenderEnabled(senderId: String, enabled: Boolean) {
+    val normalized = SenderChannelCatalog.normalizeKey(senderId)
+    if (normalized.isEmpty()) return
+    dataStore.edit { prefs ->
+      val current = prefs[KEY_DISABLED_SENDERS]?.map(SenderChannelCatalog::normalizeKey)?.toMutableSet()
+        ?: mutableSetOf()
+      if (enabled) current.remove(normalized) else current.add(normalized)
+      prefs[KEY_DISABLED_SENDERS] = current
+    }
+  }
+
+  suspend fun setOwnTransferMatchingEnabled(enabled: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_OWN_TRANSFER_MATCHING_ENABLED] = enabled }
+  }
+
+  suspend fun setSummaryDeliveryTime(hour: Int, minute: Int) {
+    dataStore.edit { prefs ->
+      prefs[KEY_SUMMARY_HOUR] = hour.coerceIn(0, 23)
+      prefs[KEY_SUMMARY_MINUTE] = minute.coerceIn(0, 59)
+    }
+  }
+
+  suspend fun setBudgetAlert80Enabled(enabled: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_BUDGET_ALERT_80_ENABLED] = enabled }
+  }
+
+  suspend fun setBudgetAlert100Enabled(enabled: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_BUDGET_ALERT_100_ENABLED] = enabled }
+  }
+
+  suspend fun setLedgerDefaultPeriod(period: LedgerDefaultPeriod) {
+    dataStore.edit { prefs -> prefs[KEY_LEDGER_DEFAULT_PERIOD] = period.storageKey }
+  }
+
+  suspend fun setWidgetEnabled(enabled: Boolean) {
+    dataStore.edit { prefs -> prefs[KEY_WIDGET_ENABLED] = enabled }
+  }
+
+  suspend fun setWidgetAccountIds(accountIds: Set<Long>) {
+    dataStore.edit { prefs ->
+      prefs[KEY_WIDGET_ACCOUNT_IDS] = accountIds.map { it.toString() }.toSet()
+    }
+  }
+
+  suspend fun toggleWidgetAccountId(accountId: Long, allAccountIds: Set<Long>) {
+    dataStore.edit { prefs ->
+      val current =
+        prefs[KEY_WIDGET_ACCOUNT_IDS]?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
+      val effective = if (current.isEmpty()) allAccountIds else current
+      val next =
+        if (accountId in effective) effective - accountId else effective + accountId
+      prefs[KEY_WIDGET_ACCOUNT_IDS] =
+        if (allAccountIds.isNotEmpty() && next.containsAll(allAccountIds)) {
+          emptySet()
+        } else {
+          next.map { it.toString() }.toSet()
+        }
+    }
   }
 
   suspend fun updateSenderIds(
@@ -319,6 +435,15 @@ class UserPreferencesRepository @Inject constructor(
   suspend fun setReduceMotionEnabled(enabled: Boolean) {
     dataStore.edit { prefs ->
       prefs[KEY_REDUCE_MOTION_ENABLED] = enabled
+      prefs[KEY_ANIMATION_MODE] =
+        if (enabled) AnimationMode.REDUCED.storageKey else AnimationMode.FULL.storageKey
+    }
+  }
+
+  suspend fun setAnimationMode(mode: AnimationMode) {
+    dataStore.edit { prefs ->
+      prefs[KEY_ANIMATION_MODE] = mode.storageKey
+      prefs[KEY_REDUCE_MOTION_ENABLED] = mode != AnimationMode.FULL
     }
   }
 
@@ -482,5 +607,18 @@ class UserPreferencesRepository @Inject constructor(
     val KEY_AI_OPT_OUT_PROVIDERS = stringSetPreferencesKey("ai_opt_out_providers")
     val KEY_QUICK_ADD_NOTIFICATION = booleanPreferencesKey("quick_add_notification_enabled")
     val KEY_REDUCE_MOTION_ENABLED = booleanPreferencesKey("reduce_motion_enabled")
+    val KEY_ANIMATION_MODE = stringPreferencesKey("animation_mode")
+    val KEY_CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
+    val KEY_HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+    val KEY_NUMBER_FORMAT = stringPreferencesKey("number_format")
+    val KEY_DISABLED_SENDERS = stringSetPreferencesKey("disabled_senders")
+    val KEY_OWN_TRANSFER_MATCHING_ENABLED = booleanPreferencesKey("own_transfer_matching_enabled")
+    val KEY_SUMMARY_HOUR = intPreferencesKey("summary_delivery_hour")
+    val KEY_SUMMARY_MINUTE = intPreferencesKey("summary_delivery_minute")
+    val KEY_BUDGET_ALERT_80_ENABLED = booleanPreferencesKey("budget_alert_80_enabled")
+    val KEY_BUDGET_ALERT_100_ENABLED = booleanPreferencesKey("budget_alert_100_enabled")
+    val KEY_LEDGER_DEFAULT_PERIOD = stringPreferencesKey("ledger_default_period")
+    val KEY_WIDGET_ENABLED = booleanPreferencesKey("widget_enabled")
+    val KEY_WIDGET_ACCOUNT_IDS = stringSetPreferencesKey("widget_account_ids")
   }
 }

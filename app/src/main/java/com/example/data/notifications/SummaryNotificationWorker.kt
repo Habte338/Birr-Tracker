@@ -77,7 +77,11 @@ class SummaryScheduler @Inject constructor(
     dailyEnabled: Boolean,
     weeklyEnabled: Boolean,
     monthlyEnabled: Boolean,
+    deliveryHour: Int = 20,
+    deliveryMinute: Int = 0,
   ) {
+    val targetHour = deliveryHour.coerceIn(0, 23)
+    val targetMinute = deliveryMinute.coerceIn(0, 59)
     runCatching {
       val workManager = WorkManager.getInstance(context)
       syncSingle(
@@ -86,7 +90,7 @@ class SummaryScheduler @Inject constructor(
         period = SummaryPeriod.DAILY,
         enabled = dailyEnabled,
         intervalDays = 1L,
-        initialDelayMinutes = minutesUntilEveningHour(20),
+        initialDelayMinutes = minutesUntilEveningHour(targetHour, targetMinute),
       )
       syncSingle(
         workManager = workManager,
@@ -94,7 +98,7 @@ class SummaryScheduler @Inject constructor(
         period = SummaryPeriod.WEEKLY,
         enabled = weeklyEnabled,
         intervalDays = 7L,
-        initialDelayMinutes = minutesUntilWeeklySundayEvening(20),
+        initialDelayMinutes = minutesUntilWeeklySundayEvening(targetHour, targetMinute),
       )
       syncSingle(
         workManager = workManager,
@@ -102,7 +106,7 @@ class SummaryScheduler @Inject constructor(
         period = SummaryPeriod.MONTHLY,
         enabled = monthlyEnabled,
         intervalDays = 30L,
-        initialDelayMinutes = minutesUntilMonthEndEvening(20),
+        initialDelayMinutes = minutesUntilMonthEndEvening(targetHour, targetMinute),
       )
     }.onFailure { err ->
       SecureLogger.w("SummaryScheduler", "Unable to sync periodic summary workers", err)
@@ -129,28 +133,28 @@ class SummaryScheduler @Inject constructor(
         .build()
     workManager.enqueueUniquePeriodicWork(
       workName,
-      ExistingPeriodicWorkPolicy.KEEP,
+      ExistingPeriodicWorkPolicy.UPDATE,
       request,
     )
   }
 
-  private fun minutesUntilEveningHour(targetHour: Int): Long {
+  private fun minutesUntilEveningHour(targetHour: Int, targetMinute: Int = 0): Long {
     val zone = ZoneId.of("Africa/Addis_Ababa")
     val now = ZonedDateTime.now(zone)
-    var nextRun = now.withHour(targetHour).withMinute(0).withSecond(0).withNano(0)
+    var nextRun = now.withHour(targetHour).withMinute(targetMinute).withSecond(0).withNano(0)
     if (!nextRun.isAfter(now)) {
       nextRun = nextRun.plusDays(1)
     }
     return Duration.between(now, nextRun).toMinutes().coerceAtLeast(15L)
   }
 
-  private fun minutesUntilWeeklySundayEvening(targetHour: Int): Long {
+  private fun minutesUntilWeeklySundayEvening(targetHour: Int, targetMinute: Int = 0): Long {
     val zone = ZoneId.of("Africa/Addis_Ababa")
     val now = ZonedDateTime.now(zone)
     var nextRun =
       now.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY))
         .withHour(targetHour)
-        .withMinute(0)
+        .withMinute(targetMinute)
         .withSecond(0)
         .withNano(0)
     if (!nextRun.isAfter(now)) {
@@ -159,13 +163,13 @@ class SummaryScheduler @Inject constructor(
     return Duration.between(now, nextRun).toMinutes().coerceAtLeast(15L)
   }
 
-  private fun minutesUntilMonthEndEvening(targetHour: Int): Long {
+  private fun minutesUntilMonthEndEvening(targetHour: Int, targetMinute: Int = 0): Long {
     val zone = ZoneId.of("Africa/Addis_Ababa")
     val now = ZonedDateTime.now(zone)
     var nextRun =
       now.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth())
         .withHour(targetHour)
-        .withMinute(0)
+        .withMinute(targetMinute)
         .withSecond(0)
         .withNano(0)
     if (!nextRun.isAfter(now)) {
@@ -173,7 +177,7 @@ class SummaryScheduler @Inject constructor(
         now.plusMonths(1)
           .with(java.time.temporal.TemporalAdjusters.lastDayOfMonth())
           .withHour(targetHour)
-          .withMinute(0)
+          .withMinute(targetMinute)
           .withSecond(0)
           .withNano(0)
     }

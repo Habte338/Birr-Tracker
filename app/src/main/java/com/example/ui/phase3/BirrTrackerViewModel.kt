@@ -15,8 +15,11 @@ import com.example.core.firebase.AppCheckProbeResult
 import com.example.core.firebase.AppCheckStatusInfo
 import com.example.core.firebase.unwrapFirestoreError
 import com.example.core.logging.SecureLogger
+import com.example.core.security.AnimationMode
 import com.example.core.security.AppLanguage
 import com.example.core.security.AppThemeMode
+import com.example.core.security.BirrNumberFormat
+import com.example.core.security.LedgerDefaultPeriod
 import com.example.core.security.NotificationSettingsConfig
 import com.example.core.security.PinHashManager
 import com.example.core.security.SecuritySettingsConfig
@@ -33,6 +36,7 @@ import com.example.data.remote.CloudCategory
 import com.example.data.remote.CloudCategoryRule
 import com.example.data.remote.CloudLoan
 import com.example.data.remote.CloudProfilePreferences
+import com.example.data.remote.CloudSyncGuard
 import com.example.data.remote.CloudSyncRepository
 import com.example.data.remote.CloudSyncScheduler
 import com.example.data.remote.CloudTransaction
@@ -87,11 +91,15 @@ import com.example.domain.repository.CategoryRepository
 import com.example.domain.repository.LoanRepository
 import com.example.domain.repository.TransactionRepository
 import com.example.ui.phase2.CloudSyncUiState
+import com.example.ui.phase2.PendingAiActionKind
+import com.example.ui.phase2.PendingAiConfirmation
 import com.example.ui.phase2.Phase2ActionState
 import com.example.ui.phase2.Phase2UiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.math.BigDecimal
+import java.time.Instant
 import java.time.YearMonth
+import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -109,6 +117,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -128,6 +137,13 @@ data class LedgerFilterState(
   val typeFilter: LedgerTypeFilter = LedgerTypeFilter.ALL,
   val selectedAccountId: Long? = null,
   val searchQuery: String = "",
+  val periodFilter: LedgerDefaultPeriod? = null,
+)
+
+data class QuickCashUndoEvent(
+  val nonce: String = UUID.randomUUID().toString(),
+  val message: String,
+  val transactionId: Long,
 )
 
 data class Phase3ExtrasState(
@@ -174,6 +190,7 @@ data class BirrTrackerUiState(
   val senderConfiguration: SenderConfiguration = SenderConfiguration(),
   val userIdentityConfig: UserIdentityConfig = UserIdentityConfig(),
   val filter: LedgerFilterState = LedgerFilterState(),
+  val cloudSyncEnabled: Boolean = true,
   val cloudAccountsCount: Int = 0,
   val cloudTransactionsCount: Int = 0,
   val cloudCategoriesCount: Int = 0,
@@ -218,6 +235,11 @@ data class BirrTrackerUiState(
   val loans: List<LoanEntry> = emptyList(),
   val loanSummary: LoanSummarySnapshot = LoanSummarySnapshot(),
   val cashExpenseSummary: CashExpenseDailySnapshot = CashExpenseDailySnapshot(),
+  val disabledSenders: Set<String> = emptySet(),
+  val ownTransferMatchingEnabled: Boolean = true,
+  val ledgerDefaultPeriod: LedgerDefaultPeriod = LedgerDefaultPeriod.MONTHLY,
+  val widgetEnabled: Boolean = true,
+  val widgetAccountIds: Set<Long> = emptySet(),
 ) {
   val activeAiBadgeLabel: String
     get() {
@@ -236,6 +258,7 @@ data class BirrTrackerUiState(
       unparsedSms = unparsedSms,
       senderConfiguration = senderConfiguration,
       userIdentityConfig = userIdentityConfig,
+      cloudSyncEnabled = cloudSyncEnabled,
       cloudAccountsCount = cloudAccountsCount,
       cloudTransactionsCount = cloudTransactionsCount,
       cloudCategoriesCount = cloudCategoriesCount,
@@ -280,6 +303,12 @@ private data class ConfigAndCloudBundle(
   val usdExchangeRateToEtb: BigDecimal = Money.DEFAULT_USD_RATE_ETB,
   val pendingSyncCount: Int = 0,
   val lastCloudSyncAtMillis: Long = 0L,
+  val cloudSyncEnabled: Boolean = true,
+  val disabledSenders: Set<String> = emptySet(),
+  val ownTransferMatchingEnabled: Boolean = true,
+  val ledgerDefaultPeriod: LedgerDefaultPeriod = LedgerDefaultPeriod.MONTHLY,
+  val widgetEnabled: Boolean = true,
+  val widgetAccountIds: Set<Long> = emptySet(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -328,6 +357,9 @@ class BirrTrackerViewModel @Inject constructor(
   private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
   val snackbarEvents = _snackbarEvents.asSharedFlow()
 
+  private val _quickCashUndoEvents = MutableSharedFlow<QuickCashUndoEvent>(extraBufferCapacity = 8)
+  val quickCashUndoEvents = _quickCashUndoEvents.asSharedFlow()
+
   private var boundUserId: String? = null
   private var initialRestoreCompleted: Boolean = false
   private var initialRestoreJob: Job? = null
@@ -353,6 +385,25 @@ class BirrTrackerViewModel @Inject constructor(
       LedgerCoreData(accounts, categories, rules, transactions, unparsed, loans)
     }
 
+  private val extraPrefsFlow =
+    combine(
+      preferencesRepository.disabledSenders,
+      preferencesRepository.ownTransferMatchingEnabled,
+      preferencesRepository.ledgerDefaultPeriod,
+      preferencesRepository.widgetEnabled,
+      preferencesRepository.widgetAccountIds,
+    ) { disabledSenders, ownTransfer, defaultPeriod, widgetOn, widgetAccounts ->
+      ExtraPrefsBundle(disabledSenders, ownTransfer, defaultPeriod, widgetOn, widgetAccounts)
+    }
+
+  private data class ExtraPrefsBundle(
+    val disabledSenders: Set<String>,
+    val ownTransferMatchingEnabled: Boolean,
+    val ledgerDefaultPeriod: LedgerDefaultPeriod,
+    val widgetEnabled: Boolean,
+    val widgetAccountIds: Set<Long>,
+  )
+
   private val configAndCloudFlow =
     combine(
       combine(
@@ -360,7 +411,10 @@ class BirrTrackerViewModel @Inject constructor(
         preferencesRepository.userIdentityConfig,
         cloudObservation,
       ) { senderConfig, identity, cloud -> Triple(senderConfig, identity, cloud) },
-      preferencesRepository.securitySettings,
+      combine(
+        preferencesRepository.securitySettings,
+        extraPrefsFlow,
+      ) { security, extraPrefs -> security to extraPrefs },
       preferencesRepository.notificationSettings,
       combine(
         preferencesRepository.aiProviderPreferences,
@@ -369,8 +423,9 @@ class BirrTrackerViewModel @Inject constructor(
       combine(
         cloudSyncRepository.observeLocalPendingSyncCount(),
         preferencesRepository.lastCloudSyncAtMillis,
-      ) { pendingCount, lastSyncAt -> pendingCount to lastSyncAt },
-    ) { (senderConfig, identity, cloud), security, notifications, (aiPrefs, usdRate), (pendingCount, lastSyncAt) ->
+        preferencesRepository.cloudSyncEnabled,
+      ) { pendingCount, lastSyncAt, syncEnabled -> Triple(pendingCount, lastSyncAt, syncEnabled) },
+    ) { (senderConfig, identity, cloud), (security, extraPrefs), notifications, (aiPrefs, usdRate), (pendingCount, lastSyncAt, syncEnabled) ->
       ConfigAndCloudBundle(
         senderConfig = senderConfig,
         identity = identity,
@@ -381,6 +436,12 @@ class BirrTrackerViewModel @Inject constructor(
         usdExchangeRateToEtb = usdRate,
         pendingSyncCount = pendingCount,
         lastCloudSyncAtMillis = lastSyncAt,
+        cloudSyncEnabled = syncEnabled,
+        disabledSenders = extraPrefs.disabledSenders,
+        ownTransferMatchingEnabled = extraPrefs.ownTransferMatchingEnabled,
+        ledgerDefaultPeriod = extraPrefs.ledgerDefaultPeriod,
+        widgetEnabled = extraPrefs.widgetEnabled,
+        widgetAccountIds = extraPrefs.widgetAccountIds,
       )
     }
 
@@ -460,10 +521,25 @@ class BirrTrackerViewModel @Inject constructor(
         val periodSummary = LedgerCalculator.computePeriodSummary(accountScoped, effectiveMonth)
 
         val query = filter.searchQuery.trim()
+        val addisZone = ZoneId.of("Africa/Addis_Ababa")
+        val todayAddis = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(addisZone).toLocalDate()
+        val activePeriod = filter.periodFilter ?: configBundle.ledgerDefaultPeriod
         val filtered =
           accountScoped.filter { tx ->
             val monthMatch =
               effectiveMonth == null || LedgerCalculator.yearMonthOf(tx.timestamp) == effectiveMonth
+            val periodMatch =
+              if (effectiveMonth != null) {
+                true
+              } else {
+                val txDate = Instant.ofEpochMilli(tx.timestamp).atZone(addisZone).toLocalDate()
+                when (activePeriod) {
+                  LedgerDefaultPeriod.DAILY -> txDate == todayAddis
+                  LedgerDefaultPeriod.WEEKLY -> !txDate.isBefore(todayAddis.minusDays(6))
+                  LedgerDefaultPeriod.YEARLY -> txDate.year == todayAddis.year
+                  LedgerDefaultPeriod.MONTHLY -> true
+                }
+              }
             val typeMatch =
               when (filter.typeFilter) {
                 LedgerTypeFilter.ALL -> true
@@ -489,7 +565,7 @@ class BirrTrackerViewModel @Inject constructor(
                     tx.amount.toPlainString(),
                   )
                   .any { it.contains(query, ignoreCase = true) }
-            monthMatch && typeMatch && queryMatch
+            monthMatch && periodMatch && typeMatch && queryMatch
           }
 
         val totalBalance =
@@ -553,6 +629,7 @@ class BirrTrackerViewModel @Inject constructor(
           senderConfiguration = senderConfig,
           userIdentityConfig = identity,
           filter = filter.copy(selectedMonth = effectiveMonth),
+          cloudSyncEnabled = configBundle.cloudSyncEnabled,
           cloudAccountsCount = cloud.accounts.size,
           cloudTransactionsCount = cloud.transactions.size,
           cloudCategoriesCount = cloud.categories.size,
@@ -586,6 +663,11 @@ class BirrTrackerViewModel @Inject constructor(
           loans = core.loans,
           loanSummary = loanSummary,
           cashExpenseSummary = cashSummary,
+          disabledSenders = configBundle.disabledSenders,
+          ownTransferMatchingEnabled = configBundle.ownTransferMatchingEnabled,
+          ledgerDefaultPeriod = configBundle.ledgerDefaultPeriod,
+          widgetEnabled = configBundle.widgetEnabled,
+          widgetAccountIds = configBundle.widgetAccountIds,
         )
       }
       .stateIn(
@@ -599,6 +681,20 @@ class BirrTrackerViewModel @Inject constructor(
     stopCloudListeners()
     boundUserId = userId
     initialRestoreCompleted = false
+
+    viewModelScope.launch {
+      if (!CloudSyncGuard.isSyncEnabled(preferencesRepository)) {
+        actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Idle) }
+        return@launch
+      }
+      if (boundUserId == userId) {
+        startCloudListenersAndSync(userId)
+      }
+    }
+  }
+
+  private fun startCloudListenersAndSync(userId: String) {
+    stopSyncJobsOnly()
 
     fun <T> launchCloudListener(
       flow: kotlinx.coroutines.flow.Flow<T>,
@@ -651,6 +747,10 @@ class BirrTrackerViewModel @Inject constructor(
     // Automatic full restore & two-way merge right after Google Sign-In
     initialRestoreJob =
       viewModelScope.launch {
+        if (!CloudSyncGuard.isSyncEnabled(preferencesRepository)) {
+          actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Idle) }
+          return@launch
+        }
         actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Restoring) }
         val restoreResult = cloudSyncRepository.syncAndRestoreLedger(userId)
         initialRestoreCompleted = true
@@ -671,7 +771,9 @@ class BirrTrackerViewModel @Inject constructor(
           }
           .onFailure { error ->
             if (isTransientCloudSyncError(error)) {
-              cloudSyncScheduler.enqueueConnectedSync()
+              if (CloudSyncGuard.isSyncEnabled(preferencesRepository)) {
+                cloudSyncScheduler.enqueueConnectedSync()
+              }
               actionState.update {
                 it.copy(
                   cloudSyncState =
@@ -698,6 +800,7 @@ class BirrTrackerViewModel @Inject constructor(
           .debounce(800L)
           .collect {
             if (!initialRestoreCompleted || boundUserId != userId) return@collect
+            if (!CloudSyncGuard.isSyncEnabled(preferencesRepository)) return@collect
             val snap = cloudObservation.value
             cloudSyncRepository.applyRemoteSnapshotsToLocal(
               userId = userId,
@@ -724,10 +827,13 @@ class BirrTrackerViewModel @Inject constructor(
           }
           .collectLatest { (pendingCount, prefsUpdatedAt, lastSyncAt) ->
             if (!initialRestoreCompleted || boundUserId != userId) return@collectLatest
+            if (!CloudSyncGuard.isSyncEnabled(preferencesRepository)) return@collectLatest
             val hasDirtyPrefs = prefsUpdatedAt > lastSyncAt
             if (pendingCount == 0 && !hasDirtyPrefs) return@collectLatest
             delay(1_500L)
-            if (boundUserId != userId) return@collectLatest
+            if (boundUserId != userId || !CloudSyncGuard.isSyncEnabled(preferencesRepository)) {
+              return@collectLatest
+            }
 
             actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Syncing) }
             cloudSyncRepository
@@ -737,7 +843,9 @@ class BirrTrackerViewModel @Inject constructor(
               }
               .onFailure { error ->
                 if (isTransientCloudSyncError(error)) {
-                  cloudSyncScheduler.enqueueConnectedSync()
+                  if (CloudSyncGuard.isSyncEnabled(preferencesRepository)) {
+                    cloudSyncScheduler.enqueueConnectedSync()
+                  }
                   actionState.update {
                     it.copy(
                       cloudSyncState =
@@ -759,7 +867,7 @@ class BirrTrackerViewModel @Inject constructor(
       }
   }
 
-  fun stopCloudListeners() {
+  private fun stopSyncJobsOnly() {
     initialRestoreJob?.cancel()
     initialRestoreJob = null
     remoteMergeJob?.cancel()
@@ -770,6 +878,26 @@ class BirrTrackerViewModel @Inject constructor(
     cloudListenerJobs.clear()
     cloudSyncScheduler.cancelPendingSync()
     initialRestoreCompleted = false
+  }
+
+  fun setCloudSyncEnabled(enabled: Boolean) {
+    viewModelScope.launch {
+      preferencesRepository.setCloudSyncEnabled(enabled)
+      if (!enabled) {
+        stopSyncJobsOnly()
+        cloudObservation.value = CloudObservationSnapshot()
+        actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Idle) }
+      } else {
+        val uid = boundUserId
+        if (uid != null && cloudListenerJobs.isEmpty()) {
+          startCloudListenersAndSync(uid)
+        }
+      }
+    }
+  }
+
+  fun stopCloudListeners() {
+    stopSyncJobsOnly()
     boundUserId = null
   }
 
@@ -781,6 +909,10 @@ class BirrTrackerViewModel @Inject constructor(
 
   fun selectMonth(month: YearMonth?) {
     filterState.update { it.copy(selectedMonth = month) }
+  }
+
+  fun selectLedgerPeriod(period: LedgerDefaultPeriod?) {
+    filterState.update { it.copy(periodFilter = period, selectedMonth = null) }
   }
 
   fun selectTypeFilter(typeFilter: LedgerTypeFilter) {
@@ -1091,15 +1223,26 @@ class BirrTrackerViewModel @Inject constructor(
     val snapshot = uiState.value
     viewModelScope.launch {
       birrAiRepository
-        .parseVoiceTranscript(
+        .prepareVoiceTranscriptPayload(
           spokenText = cleanText,
           categories = snapshot.categories,
           accounts = snapshot.accounts,
           rules = snapshot.rules,
+          featureLabel = "Smart Fill Entry",
         )
-        .onSuccess(onDraftReady)
+        .onSuccess { payload ->
+          actionState.update {
+            it.copy(
+              pendingAiConfirmation =
+                PendingAiConfirmation(
+                  payload = payload,
+                  kind = PendingAiActionKind.ManualSmartParse(onDraftReady, onError),
+                )
+            )
+          }
+        }
         .onFailure { err ->
-          onError(err.message ?: err.localizedMessage ?: "AI extraction failed across configured providers.")
+          onError(err.message ?: err.localizedMessage ?: "AI preparation failed.")
         }
     }
   }
@@ -1401,6 +1544,10 @@ class BirrTrackerViewModel @Inject constructor(
 
   fun syncLedgerToCloud(userId: String) {
     viewModelScope.launch {
+      if (!CloudSyncGuard.isSyncEnabled(preferencesRepository)) {
+        actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Idle) }
+        return@launch
+      }
       actionState.update { it.copy(cloudSyncState = CloudSyncUiState.Syncing) }
       val result = cloudSyncRepository.syncAndRestoreLedger(userId)
       result
@@ -1410,7 +1557,9 @@ class BirrTrackerViewModel @Inject constructor(
         }
         .onFailure { error ->
           if (isTransientCloudSyncError(error)) {
-            cloudSyncScheduler.enqueueConnectedSync()
+            if (CloudSyncGuard.isSyncEnabled(preferencesRepository)) {
+              cloudSyncScheduler.enqueueConnectedSync()
+            }
             actionState.update {
               it.copy(
                 cloudSyncState =
@@ -1433,37 +1582,23 @@ class BirrTrackerViewModel @Inject constructor(
 
   fun suggestCategoryWithAi(transaction: Transaction) {
     viewModelScope.launch {
-      actionState.update {
-        it.copy(
-          isSuggestingCategoryForId = transaction.id,
-          aiSuggestionError = null,
-          aiCategorySuggestion = null,
-        )
-      }
       val snapshot = uiState.value
-      val result =
-        birrAiRepository.suggestCategory(
+      val payload =
+        birrAiRepository.prepareCategorySuggestionPayload(
           transaction = transaction,
           categories = snapshot.categories,
           rules = snapshot.rules,
         )
-      result
-        .onSuccess { suggestion ->
-          actionState.update {
-            it.copy(
-              isSuggestingCategoryForId = null,
-              aiCategorySuggestion = transaction.id to suggestion,
-            )
-          }
-        }
-        .onFailure { error ->
-          actionState.update {
-            it.copy(
-              isSuggestingCategoryForId = null,
-              aiSuggestionError = error.message ?: error.localizedMessage ?: "AI category suggestion failed.",
-            )
-          }
-        }
+      actionState.update {
+        it.copy(
+          aiSuggestionError = null,
+          pendingAiConfirmation =
+            PendingAiConfirmation(
+              payload = payload,
+              kind = PendingAiActionKind.CategorySuggestion(transaction.id),
+            ),
+        )
+      }
     }
   }
 
@@ -1480,21 +1615,138 @@ class BirrTrackerViewModel @Inject constructor(
   fun askGeminiInsights(question: String) {
     val cleanQuestion = question.trim()
     if (cleanQuestion.isEmpty()) return
-    aiStreamJob?.cancel()
     val snapshot = uiState.value
-    aiStreamJob =
-      viewModelScope.launch {
-        birrAiRepository
-          .streamSpendingInsights(
-            userQuestion = cleanQuestion,
-            accounts = snapshot.accounts,
-            transactions = snapshot.allTransactions,
-            categories = snapshot.categories,
-          )
-          .collect { streamState ->
-            actionState.update { it.copy(aiInsightState = streamState) }
+    viewModelScope.launch {
+      val payload =
+        birrAiRepository.prepareSpendingInsightsPayload(
+          userQuestion = cleanQuestion,
+          accounts = snapshot.accounts,
+          transactions = snapshot.allTransactions,
+          categories = snapshot.categories,
+        )
+      actionState.update {
+        it.copy(
+          pendingAiConfirmation =
+            PendingAiConfirmation(
+              payload = payload,
+              kind = PendingAiActionKind.SpendingInsights,
+            )
+        )
+      }
+    }
+  }
+
+  fun cancelPendingAiRequest() {
+    val pending = actionState.value.pendingAiConfirmation ?: return
+    actionState.update { it.copy(pendingAiConfirmation = null) }
+    when (val kind = pending.kind) {
+      is PendingAiActionKind.ManualSmartParse ->
+        kind.onError("Cancelled — nothing sent to AI.")
+      is PendingAiActionKind.VoiceTranscript,
+      is PendingAiActionKind.VoiceAudio ->
+        if (voiceState.value is VoiceEntryUiState.Parsing) {
+          voiceState.value = VoiceEntryUiState.Idle
+        }
+      else -> Unit
+    }
+  }
+
+  fun confirmAndSendPendingAiRequest() {
+    val pending = actionState.value.pendingAiConfirmation ?: return
+    actionState.update { it.copy(pendingAiConfirmation = null) }
+    when (val kind = pending.kind) {
+      PendingAiActionKind.SpendingInsights -> {
+        aiStreamJob?.cancel()
+        aiStreamJob =
+          viewModelScope.launch {
+            birrAiRepository
+              .executePreparedSpendingInsights(pending.payload)
+              .collect { streamState ->
+                actionState.update { it.copy(aiInsightState = streamState) }
+              }
           }
       }
+      is PendingAiActionKind.CategorySuggestion -> {
+        viewModelScope.launch {
+          actionState.update {
+            it.copy(
+              isSuggestingCategoryForId = kind.transactionId,
+              aiSuggestionError = null,
+              aiCategorySuggestion = null,
+            )
+          }
+          birrAiRepository
+            .executePreparedCategorySuggestion(pending.payload)
+            .onSuccess { suggestion ->
+              actionState.update {
+                it.copy(
+                  isSuggestingCategoryForId = null,
+                  aiCategorySuggestion = kind.transactionId to suggestion,
+                )
+              }
+            }
+            .onFailure { error ->
+              actionState.update {
+                it.copy(
+                  isSuggestingCategoryForId = null,
+                  aiSuggestionError =
+                    error.message ?: error.localizedMessage ?: "AI category suggestion failed.",
+                )
+              }
+            }
+        }
+      }
+      PendingAiActionKind.VoiceTranscript -> {
+        voiceParseJob?.cancel()
+        voiceParseJob =
+          viewModelScope.launch {
+            voiceState.value = VoiceEntryUiState.Parsing
+            birrAiRepository
+              .executePreparedVoiceTranscript(pending.payload)
+              .onSuccess { draft -> voiceState.value = VoiceEntryUiState.DraftReady(draft) }
+              .onFailure { error ->
+                SecureLogger.e(TAG, "Voice transcript AI parsing failed", error)
+                voiceState.value =
+                  VoiceEntryUiState.Error(
+                    error.message
+                      ?: error.localizedMessage
+                      ?: "AI parsing failed across configured providers."
+                  )
+              }
+          }
+      }
+      PendingAiActionKind.VoiceAudio -> {
+        voiceParseJob?.cancel()
+        voiceParseJob =
+          viewModelScope.launch {
+            voiceState.value = VoiceEntryUiState.Parsing
+            birrAiRepository
+              .executePreparedVoiceAudio(pending.payload)
+              .onSuccess { draft -> voiceState.value = VoiceEntryUiState.DraftReady(draft) }
+              .onFailure { error ->
+                SecureLogger.e(TAG, "Voice audio parsing failed", error)
+                voiceState.value =
+                  VoiceEntryUiState.Error(
+                    error.message
+                      ?: error.localizedMessage
+                      ?: "Audio parsing failed across configured providers."
+                  )
+              }
+          }
+      }
+      is PendingAiActionKind.ManualSmartParse -> {
+        viewModelScope.launch {
+          birrAiRepository
+            .executePreparedVoiceTranscript(pending.payload)
+            .onSuccess(kind.onDraftReady)
+            .onFailure { err ->
+              kind.onError(
+                err.message ?: err.localizedMessage ?: "AI extraction failed across configured providers."
+              )
+            }
+        }
+      }
+    }
   }
 
   // --- Phase 4 Voice Entry Actions ---
@@ -1540,21 +1792,26 @@ class BirrTrackerViewModel @Inject constructor(
         voiceParseJob?.cancel()
         voiceParseJob =
           viewModelScope.launch {
-            voiceState.value = VoiceEntryUiState.Parsing
             birrAiRepository
-              .parseVoiceAudio(
+              .prepareVoiceAudioPayload(
                 audioBytes = audioBytes,
                 mimeType = "audio/mp4",
                 categories = snapshot.categories,
                 accounts = snapshot.accounts,
                 rules = snapshot.rules,
               )
-              .onSuccess { draft -> voiceState.value = VoiceEntryUiState.DraftReady(draft) }
+              .onSuccess { payload ->
+                actionState.update {
+                  it.copy(
+                    pendingAiConfirmation =
+                      PendingAiConfirmation(payload = payload, kind = PendingAiActionKind.VoiceAudio)
+                  )
+                }
+              }
               .onFailure { error ->
-                SecureLogger.e(TAG, "Voice audio parsing failed", error)
                 voiceState.value =
                   VoiceEntryUiState.Error(
-                    error.message ?: error.localizedMessage ?: "Audio parsing failed across configured providers."
+                    error.message ?: error.localizedMessage ?: "Unable to prepare audio request."
                   )
               }
           }
@@ -1579,20 +1836,28 @@ class BirrTrackerViewModel @Inject constructor(
     voiceParseJob?.cancel()
     voiceParseJob =
       viewModelScope.launch {
-        voiceState.value = VoiceEntryUiState.Parsing
         birrAiRepository
-          .parseVoiceTranscript(
+          .prepareVoiceTranscriptPayload(
             spokenText = cleanText,
             categories = snapshot.categories,
             accounts = snapshot.accounts,
             rules = snapshot.rules,
           )
-          .onSuccess { draft -> voiceState.value = VoiceEntryUiState.DraftReady(draft) }
+          .onSuccess { payload ->
+            actionState.update {
+              it.copy(
+                pendingAiConfirmation =
+                  PendingAiConfirmation(
+                    payload = payload,
+                    kind = PendingAiActionKind.VoiceTranscript,
+                  )
+              )
+            }
+          }
           .onFailure { error ->
-            SecureLogger.e(TAG, "Voice transcript AI parsing failed", error)
             voiceState.value =
               VoiceEntryUiState.Error(
-                error.message ?: error.localizedMessage ?: "AI parsing failed across configured providers."
+                error.message ?: error.localizedMessage ?: "Unable to prepare AI request."
               )
           }
       }
@@ -1927,7 +2192,7 @@ class BirrTrackerViewModel @Inject constructor(
 
   fun configureAppPin(newPin: String): String? {
     if (!PinHashManager.isValidPinFormat(newPin)) {
-      return "PIN must be 4 to 6 numeric digits."
+      return "PIN must be 4 to 7 numeric digits."
     }
     viewModelScope.launch { preferencesRepository.saveAppPin(newPin, enableAppLock = true) }
     return null
@@ -1984,6 +2249,70 @@ class BirrTrackerViewModel @Inject constructor(
     viewModelScope.launch { preferencesRepository.setReduceMotionEnabled(enabled) }
   }
 
+  fun setAnimationMode(mode: AnimationMode) {
+    viewModelScope.launch { preferencesRepository.setAnimationMode(mode) }
+  }
+
+  fun setHapticsEnabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setHapticsEnabled(enabled) }
+  }
+
+  fun setNumberFormat(format: BirrNumberFormat) {
+    viewModelScope.launch { preferencesRepository.setNumberFormat(format) }
+  }
+
+  fun setSenderEnabled(senderId: String, enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setSenderEnabled(senderId, enabled) }
+  }
+
+  fun setOwnTransferMatchingEnabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setOwnTransferMatchingEnabled(enabled) }
+  }
+
+  fun setLedgerDefaultPeriod(period: LedgerDefaultPeriod) {
+    viewModelScope.launch {
+      preferencesRepository.setLedgerDefaultPeriod(period)
+      filterState.update { it.copy(periodFilter = period, selectedMonth = null) }
+    }
+  }
+
+  fun setWidgetEnabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setWidgetEnabled(enabled) }
+  }
+
+  fun toggleWidgetAccount(accountId: Long) {
+    viewModelScope.launch {
+      val allIds = uiState.value.accounts.filter { !it.isArchived }.map { it.id }.toSet()
+      preferencesRepository.toggleWidgetAccountId(accountId, allIds)
+    }
+  }
+
+  fun selectAllWidgetAccounts() {
+    viewModelScope.launch { preferencesRepository.setWidgetAccountIds(emptySet()) }
+  }
+
+  fun setBudgetAlert80Enabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setBudgetAlert80Enabled(enabled) }
+  }
+
+  fun setBudgetAlert100Enabled(enabled: Boolean) {
+    viewModelScope.launch { preferencesRepository.setBudgetAlert100Enabled(enabled) }
+  }
+
+  fun setSummaryDeliveryTime(hour: Int, minute: Int) {
+    viewModelScope.launch {
+      preferencesRepository.setSummaryDeliveryTime(hour, minute)
+      val cfg = uiState.value.notificationSettings
+      summaryScheduler.syncSchedules(
+        dailyEnabled = cfg.dailySummaryEnabled,
+        weeklyEnabled = cfg.weeklySummaryEnabled,
+        monthlyEnabled = cfg.monthlySummaryEnabled,
+        deliveryHour = hour,
+        deliveryMinute = minute,
+      )
+    }
+  }
+
   fun setAutoScanOnOpenEnabled(enabled: Boolean) {
     viewModelScope.launch { preferencesRepository.setAutoScanOnOpenEnabled(enabled) }
   }
@@ -1996,7 +2325,13 @@ class BirrTrackerViewModel @Inject constructor(
     viewModelScope.launch {
       preferencesRepository.setDailySummaryEnabled(enabled)
       val cfg = uiState.value.notificationSettings
-      summaryScheduler.syncSchedules(enabled, cfg.weeklySummaryEnabled, cfg.monthlySummaryEnabled)
+      summaryScheduler.syncSchedules(
+        enabled,
+        cfg.weeklySummaryEnabled,
+        cfg.monthlySummaryEnabled,
+        cfg.summaryHour,
+        cfg.summaryMinute,
+      )
     }
   }
 
@@ -2004,7 +2339,13 @@ class BirrTrackerViewModel @Inject constructor(
     viewModelScope.launch {
       preferencesRepository.setWeeklySummaryEnabled(enabled)
       val cfg = uiState.value.notificationSettings
-      summaryScheduler.syncSchedules(cfg.dailySummaryEnabled, enabled, cfg.monthlySummaryEnabled)
+      summaryScheduler.syncSchedules(
+        cfg.dailySummaryEnabled,
+        enabled,
+        cfg.monthlySummaryEnabled,
+        cfg.summaryHour,
+        cfg.summaryMinute,
+      )
     }
   }
 
@@ -2012,7 +2353,13 @@ class BirrTrackerViewModel @Inject constructor(
     viewModelScope.launch {
       preferencesRepository.setMonthlySummaryEnabled(enabled)
       val cfg = uiState.value.notificationSettings
-      summaryScheduler.syncSchedules(cfg.dailySummaryEnabled, cfg.weeklySummaryEnabled, enabled)
+      summaryScheduler.syncSchedules(
+        cfg.dailySummaryEnabled,
+        cfg.weeklySummaryEnabled,
+        enabled,
+        cfg.summaryHour,
+        cfg.summaryMinute,
+      )
     }
   }
 
@@ -2151,14 +2498,29 @@ class BirrTrackerViewModel @Inject constructor(
           isExcludedFromTotals = false,
           notes = cleanNotes,
         )
-      transactionRepository.insertTransaction(tx)
+      val insertedId = transactionRepository.insertTransaction(tx)
       if (categoryId != null) {
         preferencesRepository.recordRecentCashCategory(categoryId)
       }
-      _snackbarEvents.tryEmit("Logged cash expense: ${Money.formatEtb(normalizedAmount)}")
+      if (insertedId > 0L) {
+        _quickCashUndoEvents.tryEmit(
+          QuickCashUndoEvent(
+            message = "Logged cash expense: ${Money.formatEtb(normalizedAmount)}",
+            transactionId = insertedId,
+          )
+        )
+      } else {
+        _snackbarEvents.tryEmit("Logged cash expense: ${Money.formatEtb(normalizedAmount)}")
+      }
       evaluateBudgetAlerts(LedgerCalculator.yearMonthOf(now))
     }
     return null
+  }
+
+  fun undoQuickCashTransaction(transactionId: Long) {
+    viewModelScope.launch {
+      transactionRepository.softDeleteTransactions(listOf(transactionId))
+    }
   }
 
   // --- Multi-Provider AI Keystore & App Check Diagnostics ---

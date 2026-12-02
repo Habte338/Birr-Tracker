@@ -57,6 +57,26 @@ sealed interface CloudSyncUiState {
   data class Error(val message: String) : CloudSyncUiState
 }
 
+sealed interface PendingAiActionKind {
+  data object SpendingInsights : PendingAiActionKind
+
+  data class CategorySuggestion(val transactionId: Long) : PendingAiActionKind
+
+  data object VoiceTranscript : PendingAiActionKind
+
+  data object VoiceAudio : PendingAiActionKind
+
+  data class ManualSmartParse(
+    val onDraftReady: (com.example.data.ai.VoiceParsedDraft) -> Unit,
+    val onError: (String) -> Unit,
+  ) : PendingAiActionKind
+}
+
+data class PendingAiConfirmation(
+  val payload: com.example.data.ai.PreparedAiPayload,
+  val kind: PendingAiActionKind,
+)
+
 data class Phase2ActionState(
   val selectedScanRange: InboxScanRange = InboxScanRange.LAST_30_DAYS,
   val isScanningInbox: Boolean = false,
@@ -75,6 +95,7 @@ data class Phase2ActionState(
   val aiSuggestionError: String? = null,
   val isSuggestingCategoryForId: Long? = null,
   val aiInsightState: AiStreamState = AiStreamState.Idle,
+  val pendingAiConfirmation: PendingAiConfirmation? = null,
 )
 
 data class Phase2UiState(
@@ -84,6 +105,7 @@ data class Phase2UiState(
   val unparsedSms: List<RawSmsRecord> = emptyList(),
   val senderConfiguration: SenderConfiguration = SenderConfiguration(),
   val userIdentityConfig: UserIdentityConfig = UserIdentityConfig(),
+  val cloudSyncEnabled: Boolean = true,
   val cloudAccountsCount: Int = 0,
   val cloudTransactionsCount: Int = 0,
   val cloudCategoriesCount: Int = 0,

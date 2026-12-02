@@ -40,6 +40,153 @@ enum class AppLanguage(val storageKey: String, val languageTag: String?, val nat
   }
 }
 
+enum class AnimationMode(val storageKey: String, val label: String) {
+  FULL("full", "Full"),
+  REDUCED("reduced", "Reduced"),
+  OFF("off", "Off");
+
+  companion object {
+    fun fromStorageKey(key: String?): AnimationMode? =
+      entries.firstOrNull { it.storageKey == key }
+  }
+}
+
+enum class BirrNumberFormat(val storageKey: String, val label: String, val example: String) {
+  STANDARD("standard", "1,250.00 (Comma)", "ETB 1,250.00"),
+  SPACE_GROUPED("space", "1 250.00 (Space)", "ETB 1 250.00"),
+  COMPACT_WHOLE("whole", "1,250 (Whole Birr)", "ETB 1,250");
+
+  companion object {
+    fun fromStorageKey(key: String?): BirrNumberFormat =
+      entries.firstOrNull { it.storageKey == key } ?: STANDARD
+  }
+}
+
+enum class LedgerDefaultPeriod(val storageKey: String, val label: String) {
+  DAILY("daily", "Daily"),
+  WEEKLY("weekly", "Weekly"),
+  MONTHLY("monthly", "Monthly"),
+  YEARLY("yearly", "Yearly");
+
+  companion object {
+    fun fromStorageKey(key: String?): LedgerDefaultPeriod =
+      entries.firstOrNull { it.storageKey == key } ?: MONTHLY
+  }
+}
+
+data class SenderToggleOption(
+  val id: String,
+  val displayName: String,
+  val shortTag: String,
+  val aliases: Set<String> = emptySet(),
+  val isCustom: Boolean = false,
+)
+
+object SenderChannelCatalog {
+  val DEFAULT_OPTIONS: List<SenderToggleOption> =
+    listOf(
+      SenderToggleOption(
+        id = "CBE",
+        displayName = "Commercial Bank of Ethiopia",
+        shortTag = "CBE",
+        aliases = setOf("CBE", "Commercial Bank"),
+      ),
+      SenderToggleOption(
+        id = "TELEBIRR",
+        displayName = "Telebirr",
+        shortTag = "127",
+        aliases = setOf("127", "telebirr", "Telebirr"),
+      ),
+      SenderToggleOption(
+        id = "BOA",
+        displayName = "Bank of Abyssinia",
+        shortTag = "BOA",
+        aliases = setOf("BOA", "Bank of Abyssinia", "Abyssinia"),
+      ),
+      SenderToggleOption(
+        id = "AWASH",
+        displayName = "Awash Bank",
+        shortTag = "Awash",
+        aliases = setOf("AWASH", "Awash", "AwashBank", "AwashBirr"),
+      ),
+      SenderToggleOption(
+        id = "DASHEN",
+        displayName = "Dashen Bank",
+        shortTag = "Dashen",
+        aliases = setOf("DASHEN", "Dashen", "Amole"),
+      ),
+      SenderToggleOption(
+        id = "CBE_BIRR",
+        displayName = "CBE Birr",
+        shortTag = "CBEBirr",
+        aliases = setOf("CBE_BIRR", "CBE Birr", "CBEBirr"),
+      ),
+      SenderToggleOption(
+        id = "MPESA",
+        displayName = "M-Pesa",
+        shortTag = "M-Pesa",
+        aliases = setOf("MPESA", "M-Pesa", "M-PESA"),
+      ),
+    )
+
+  fun normalizeKey(value: String): String =
+    value.trim().uppercase().replace(' ', '_').replace('-', '_')
+
+  fun buildOptions(
+    configuredSenderIds: Set<String>,
+    extraAccountKeys: Set<String> = emptySet(),
+  ): List<SenderToggleOption> {
+    val builtInNormalizedAliases =
+      DEFAULT_OPTIONS.flatMap { option -> listOf(option.id) + option.aliases }.map(::normalizeKey).toSet()
+    val customIds =
+      (configuredSenderIds + extraAccountKeys)
+        .map { it.trim() }
+        .filter { it.isNotBlank() && normalizeKey(it) !in builtInNormalizedAliases }
+        .distinctBy(::normalizeKey)
+        .sorted()
+        .map { raw ->
+          SenderToggleOption(
+            id = normalizeKey(raw),
+            displayName = raw,
+            shortTag = raw.take(8),
+            aliases = setOf(raw),
+            isCustom = true,
+          )
+        }
+    return DEFAULT_OPTIONS + customIds
+  }
+
+  fun isSenderDisabled(
+    senderKeyOrAddress: String,
+    disabledSenders: Set<String>,
+    rawSenderAddress: String? = null,
+  ): Boolean {
+    if (disabledSenders.isEmpty()) return false
+    val normalizedDisabled = disabledSenders.map(::normalizeKey).toSet()
+    val candidates =
+      buildList {
+        add(senderKeyOrAddress)
+        if (!rawSenderAddress.isNullOrBlank()) add(rawSenderAddress)
+      }.map(::normalizeKey)
+
+    for (candidate in candidates) {
+      if (candidate in normalizedDisabled) return true
+      val matchedOption =
+        DEFAULT_OPTIONS.firstOrNull { option ->
+          normalizeKey(option.id) == candidate ||
+            option.aliases.any { alias ->
+              val normAlias = normalizeKey(alias)
+              candidate == normAlias || candidate.contains(normAlias)
+            }
+        }
+      if (matchedOption != null && normalizeKey(matchedOption.id) in normalizedDisabled) {
+        return true
+      }
+    }
+    return false
+  }
+}
+
 object BalanceMaskKeys {
   const val HERO_LEDGER = "hero_ledger"
   const val GLANCE_DAILY = "glance_daily"
@@ -68,9 +215,19 @@ data class SecuritySettingsConfig(
   val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
   val appLanguage: AppLanguage = AppLanguage.SYSTEM,
   val reduceMotionEnabled: Boolean = false,
+  val animationMode: AnimationMode? = null,
+  val hapticsEnabled: Boolean = true,
+  val numberFormat: BirrNumberFormat = BirrNumberFormat.STANDARD,
 ) {
   val hasPinConfigured: Boolean
     get() = !pinHashB64.isNullOrBlank() && !pinSaltB64.isNullOrBlank()
+
+  fun effectiveAnimationMode(systemReduceMotion: Boolean): AnimationMode =
+    animationMode
+      ?: if (reduceMotionEnabled || systemReduceMotion) AnimationMode.REDUCED else AnimationMode.FULL
+
+  fun isReduceMotionActive(systemReduceMotion: Boolean): Boolean =
+    effectiveAnimationMode(systemReduceMotion) != AnimationMode.FULL
 
   fun isItemMasked(itemKey: String): Boolean =
     if (balanceMasked) itemKey !in revealedBalanceKeys else itemKey in maskedBalanceKeys
@@ -84,11 +241,15 @@ data class NotificationSettingsConfig(
   val monthlySummaryEnabled: Boolean = true,
   val weeklyLoanRemindersEnabled: Boolean = true,
   val lastAutoScanAtMillis: Long = 0L,
+  val summaryHour: Int = 20,
+  val summaryMinute: Int = 0,
+  val budgetAlert80Enabled: Boolean = true,
+  val budgetAlert100Enabled: Boolean = true,
 )
 
 object PinHashManager {
   const val MIN_PIN_LENGTH = 4
-  const val MAX_PIN_LENGTH = 6
+  const val MAX_PIN_LENGTH = 7
   private const val SALT_BYTES = 16
   private const val KEY_BITS = 256
   private const val ITERATIONS = 120_000
@@ -98,7 +259,7 @@ object PinHashManager {
     pin.length in MIN_PIN_LENGTH..MAX_PIN_LENGTH && pin.all { it.isDigit() }
 
   fun hashPin(pin: String, secureRandom: SecureRandom = SecureRandom()): PinHashRecord {
-    require(isValidPinFormat(pin)) { "PIN must be 4 to 6 numeric digits." }
+    require(isValidPinFormat(pin)) { "PIN must be 4 to 7 numeric digits." }
     val salt = ByteArray(SALT_BYTES)
     secureRandom.nextBytes(salt)
     val chars = pin.toCharArray()

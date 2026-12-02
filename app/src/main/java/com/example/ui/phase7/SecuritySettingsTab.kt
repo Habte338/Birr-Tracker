@@ -76,6 +76,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.core.security.AnimationMode
 import com.example.core.security.AppLanguage
 import com.example.core.security.AppThemeMode
 import com.example.core.security.BiometricHardwareStatus
@@ -87,6 +88,7 @@ import com.example.domain.notifications.SummaryPeriod
 import com.example.ui.phase3.BirrTrackerUiState
 import com.example.ui.theme.BirrCard
 import com.example.ui.theme.SemanticIncome
+import com.example.ui.theme.rememberSystemReduceMotion
 import java.math.BigDecimal
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -118,11 +120,13 @@ fun SecuritySettingsTab(
   onToggleQuickAddNotification: (Boolean) -> Unit = {},
   listState: LazyListState = rememberLazyListState(),
   onToggleReduceMotion: (Boolean) -> Unit = {},
+  onSelectAnimationMode: (AnimationMode) -> Unit = {},
   usdExchangeRateToEtb: BigDecimal = Money.DEFAULT_USD_RATE_ETB,
   onUpdateUsdExchangeRate: (BigDecimal) -> Unit = {},
 ) {
   val context = LocalContext.current
   val security = state.securitySettings
+  val systemReduceMotion = rememberSystemReduceMotion()
   val notifications = state.notificationSettings
   val biometricStatus = remember(context) { BiometricPromptHelper.checkStatus(context) }
 
@@ -181,7 +185,7 @@ fun SecuritySettingsTab(
               } else if (security.hasPinConfigured) {
                 "PIN is configured, but App Lock is currently paused."
               } else {
-                "Set a 4 to 6 digit App PIN to lock Birr Tracker on launch and background resume."
+                "Set a ${PinHashManager.MIN_PIN_LENGTH} to ${PinHashManager.MAX_PIN_LENGTH} digit App PIN to lock Birr Tracker on launch and background resume."
               },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -274,7 +278,8 @@ fun SecuritySettingsTab(
 
           // Auto-Lock Timeout Chips
           Text("Auto-Lock Delay When Backgrounded", style = MaterialTheme.typography.labelLarge)
-          val timeoutOptions = listOf(0 to "Immediate", 30 to "30s", 60 to "1 min", 300 to "5 min")
+          val timeoutOptions =
+            listOf(0 to "Immediate", 30 to "30s", 60 to "1 min", 300 to "5 min", 900 to "15 min")
           FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             timeoutOptions.forEach { (seconds, label) ->
               FilterChip(
@@ -523,10 +528,31 @@ fun SecuritySettingsTab(
               }
             }
             Switch(
-              checked = security.reduceMotionEnabled,
+              checked = security.isReduceMotionActive(systemReduceMotion),
               onCheckedChange = onToggleReduceMotion,
               modifier = Modifier.testTag("reduce_motion_switch"),
             )
+          }
+
+          val activeAnimationMode = security.effectiveAnimationMode(systemReduceMotion)
+          Text(
+            text =
+              if (security.animationMode == null) {
+                "Animation Level (Following system reduce-motion setting)"
+              } else {
+                "Animation Level"
+              },
+            style = MaterialTheme.typography.labelLarge,
+          )
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AnimationMode.entries.forEach { mode ->
+              FilterChip(
+                selected = activeAnimationMode == mode,
+                onClick = { onSelectAnimationMode(mode) },
+                label = { Text(mode.label) },
+                modifier = Modifier.testTag("anim_mode_${mode.storageKey}"),
+              )
+            }
           }
         }
       }
@@ -934,7 +960,7 @@ fun SetPinDialog(
         onClick = {
           error =
             when {
-              !PinHashManager.isValidPinFormat(pin) -> "PIN must be 4 to 6 numeric digits."
+              !PinHashManager.isValidPinFormat(pin) -> "PIN must be 4 to 7 numeric digits."
               pin != confirmPin -> "PIN entries do not match."
               else -> onSave(pin)
             }

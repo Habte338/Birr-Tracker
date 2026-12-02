@@ -50,6 +50,11 @@ data class CloudSyncResult(
   val syncedAtMillis: Long = System.currentTimeMillis(),
 )
 
+object CloudSyncGuard {
+  suspend fun isSyncEnabled(preferencesRepository: UserPreferencesRepository): Boolean =
+    preferencesRepository.cloudSyncEnabled.first()
+}
+
 @Singleton
 class CloudSyncRepository @Inject constructor(
   private val db: FirebaseFirestore,
@@ -139,6 +144,11 @@ class CloudSyncRepository @Inject constructor(
    */
   suspend fun syncAndRestoreLedger(userId: String): Result<CloudSyncResult> =
     syncMutex.withLock {
+      if (!CloudSyncGuard.isSyncEnabled(preferencesRepository)) {
+        return@withLock Result.success(
+          CloudSyncResult(syncedAtMillis = preferencesRepository.lastCloudSyncAtMillis.first())
+        )
+      }
       runSyncGuarded("users/$userId") {
         requireSignedInOwner(userId)
         databaseSeeder.seedIfEmpty()
@@ -238,6 +248,11 @@ class CloudSyncRepository @Inject constructor(
    */
   suspend fun pushDirtyChangesOnly(userId: String): Result<CloudSyncResult> =
     syncMutex.withLock {
+      if (!CloudSyncGuard.isSyncEnabled(preferencesRepository)) {
+        return@withLock Result.success(
+          CloudSyncResult(syncedAtMillis = preferencesRepository.lastCloudSyncAtMillis.first())
+        )
+      }
       runSyncGuarded("users/$userId") {
         requireSignedInOwner(userId)
         val now = System.currentTimeMillis()

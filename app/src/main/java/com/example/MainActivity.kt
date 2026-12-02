@@ -76,6 +76,7 @@ class MainActivity : FragmentActivity() {
           AppThemeMode.LIGHT -> false
           AppThemeMode.DARK -> true
         }
+      com.example.domain.model.Money.activeNumberFormat = lockState.securityConfig.numberFormat
       val baseContext = LocalContext.current
       val languageTag = lockState.securityConfig.appLanguage.languageTag
       val localizedContext =
@@ -91,6 +92,8 @@ class MainActivity : FragmentActivity() {
           darkTheme = isDarkTheme,
           isAmharic = lockState.securityConfig.appLanguage == AppLanguage.AMHARIC,
           reduceMotionOverride = lockState.securityConfig.reduceMotionEnabled,
+          animationModeOverride = lockState.securityConfig.animationMode,
+          hapticsEnabled = lockState.securityConfig.hapticsEnabled,
         ) {
           AppNavigation(
             activity = this,

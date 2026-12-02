@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -33,6 +34,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -52,6 +54,8 @@ import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -73,6 +77,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -93,6 +98,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -113,10 +119,13 @@ import com.example.ui.features.MoreHubScreen
 import com.example.ui.features.RecurringBillsScreen
 import com.example.ui.features.ReviewQueueScreen
 import com.example.ui.features.SavingsGoalsScreen
+import com.example.ui.features.SenderSettingsScreen
+import com.example.ui.features.SettingsHubScreen
 import com.example.ui.home.HomeTab
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.phase2.AiProviderSettingsScreen
 import com.example.ui.phase2.DetectSendersTab
+import com.example.ui.phase2.PendingAiConfirmation
 import com.example.ui.phase2.ReviewSyncAiTab
 import com.example.ui.phase2.SmsScannerTab
 import com.example.ui.phase4.VoiceEntrySheet
@@ -160,6 +169,7 @@ fun Phase3ShellScreen(
   var insightsSubTab by rememberSaveable { mutableIntStateOf(0) }
   var smsSubTab by rememberSaveable { mutableIntStateOf(0) }
   var moreSubScreen by rememberSaveable { mutableStateOf<String?>(null) }
+  var moreReturnTarget by rememberSaveable { mutableStateOf<String?>(null) }
 
   var showAddSheet by remember { mutableStateOf(false) }
   var showQuickManualDialog by remember { mutableStateOf(false) }
@@ -243,6 +253,7 @@ fun Phase3ShellScreen(
         viewModel.scanDeviceInbox()
       }
       selectedTab = 3
+      moreReturnTarget = null
       moreSubScreen = "scanner"
       smsSubTab = 0
       showGuidedFirstImportDialog = false
@@ -477,6 +488,7 @@ fun Phase3ShellScreen(
                 onClick = {
                   if (selectedTab == 3 && moreSubScreen != null) {
                     moreSubScreen = null
+                    moreReturnTarget = null
                   } else {
                     selectedTab = 3
                   }
@@ -500,6 +512,7 @@ fun Phase3ShellScreen(
                 onClick = {
                   if (index == 3 && selectedTab == 3 && moreSubScreen != null) {
                     moreSubScreen = null
+                    moreReturnTarget = null
                   } else {
                     selectedTab = index
                   }
@@ -528,10 +541,12 @@ fun Phase3ShellScreen(
                 0 -> HomeTab(
                   state = uiState,
                   onOpenAccounts = {
+                    moreReturnTarget = null
                     selectedTab = 3
                     moreSubScreen = "accounts"
                   },
                   onOpenReviewQueue = {
+                    moreReturnTarget = null
                     selectedTab = 3
                     moreSubScreen = "review"
                   },
@@ -596,6 +611,7 @@ fun Phase3ShellScreen(
                           onResetVoiceEntry = viewModel::resetVoiceEntryState,
                           onConfirmVoiceEntry = viewModel::confirmAndSaveVoiceEntry,
                           onGoToScanner = {
+                            moreReturnTarget = null
                             selectedTab = 3
                             moreSubScreen = "scanner"
                           },
@@ -603,6 +619,7 @@ fun Phase3ShellScreen(
                           onToggleBalanceMask = viewModel::toggleBalanceMasked,
                           onToggleItemBalanceMask = viewModel::toggleItemBalanceMask,
                           onOpenPeopleRules = {
+                            moreReturnTarget = null
                             selectedTab = 3
                             moreSubScreen = "rules"
                           },
@@ -715,12 +732,71 @@ fun Phase3ShellScreen(
                   }
 
                 else -> {
+                  val closeSubScreen: () -> Unit = {
+                    val backTo = moreReturnTarget
+                    moreReturnTarget = null
+                    moreSubScreen = backTo
+                  }
                   BackHandler(enabled = selectedTab == 3 && moreSubScreen != null) {
-                    moreSubScreen = null
+                    closeSubScreen()
                   }
                   when (moreSubScreen) {
+                    "settings" -> SettingsHubScreen(
+                      securitySettings = uiState.securitySettings,
+                      cloudSyncEnabled = uiState.cloudSyncEnabled,
+                      notificationSettings = uiState.notificationSettings,
+                      accounts = uiState.accounts,
+                      disabledSendersCount = uiState.disabledSenders.size,
+                      ownTransferMatchingEnabled = uiState.ownTransferMatchingEnabled,
+                      ledgerDefaultPeriod = uiState.ledgerDefaultPeriod,
+                      widgetEnabled = uiState.widgetEnabled,
+                      widgetAccountIds = uiState.widgetAccountIds,
+                      onSelectAnimationMode = viewModel::setAnimationMode,
+                      onToggleCloudSync = viewModel::setCloudSyncEnabled,
+                      onToggleHaptics = viewModel::setHapticsEnabled,
+                      onToggleBalanceMaskDefault = { viewModel.toggleBalanceMasked() },
+                      onToggleOwnTransferMatching = viewModel::setOwnTransferMatchingEnabled,
+                      onToggleDailySummary = viewModel::setDailySummaryEnabled,
+                      onToggleWeeklySummary = viewModel::setWeeklySummaryEnabled,
+                      onToggleMonthlySummary = viewModel::setMonthlySummaryEnabled,
+                      onSetSummaryDeliveryTime = viewModel::setSummaryDeliveryTime,
+                      onToggleBudgetAlert80 = viewModel::setBudgetAlert80Enabled,
+                      onToggleBudgetAlert100 = viewModel::setBudgetAlert100Enabled,
+                      onSelectNumberFormat = viewModel::setNumberFormat,
+                      onSelectLedgerDefaultPeriod = viewModel::setLedgerDefaultPeriod,
+                      onToggleWidgetEnabled = viewModel::setWidgetEnabled,
+                      onSelectAllWidgetAccounts = viewModel::selectAllWidgetAccounts,
+                      onToggleWidgetAccount = viewModel::toggleWidgetAccount,
+                      onNavigateDestination = { dest ->
+                        if (dest == "reports") {
+                          moreReturnTarget = null
+                          moreSubScreen = null
+                          selectedTab = 2
+                          insightsSubTab = 1
+                        } else {
+                          moreReturnTarget = "settings"
+                          moreSubScreen = dest
+                        }
+                      },
+                      onBack = {
+                        moreReturnTarget = null
+                        moreSubScreen = null
+                      },
+                      modifier = tabFillModifier,
+                    )
+                    "senders" -> Column(modifier = tabFillModifier) {
+                      SubScreenBackHeader("Bank & Wallet Senders", onBack = closeSubScreen)
+                      SenderSettingsScreen(
+                        senderConfiguration = uiState.senderConfiguration,
+                        accounts = uiState.accounts,
+                        disabledSenders = uiState.disabledSenders,
+                        onToggleSender = viewModel::setSenderEnabled,
+                        onBack = closeSubScreen,
+                        modifier = Modifier.fillMaxSize(),
+                      )
+                    }
                     "security" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("App Lock, Themes & Calendar") { moreSubScreen = null }
+                      SubScreenBackHeader("App Lock, Themes & Calendar", onBack = closeSubScreen)
                       SecuritySettingsTab(
                         state = uiState,
                         onSavePin = viewModel::configureAppPin,
@@ -734,6 +810,7 @@ fun Phase3ShellScreen(
                         onSelectThemeMode = viewModel::setThemeMode,
                         onSelectAppLanguage = viewModel::setAppLanguage,
                         onToggleReduceMotion = viewModel::setReduceMotionEnabled,
+                        onSelectAnimationMode = viewModel::setAnimationMode,
                         usdExchangeRateToEtb = extState.usdExchangeRateToEtb,
                         onUpdateUsdExchangeRate = extViewModel::setUsdRate,
                         calendarMode = extState.calendarMode,
@@ -753,7 +830,7 @@ fun Phase3ShellScreen(
                       )
                     }
                     "scanner" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("SMS Scanner, Paste & Senders") { moreSubScreen = null }
+                      SubScreenBackHeader("SMS Scanner, Paste & Senders", onBack = closeSubScreen)
                       SubTabSwitcher(
                         options = listOf("Paste & Scan SMS", "Detect Bank Senders"),
                         selectedIndex = smsSubTab,
@@ -796,13 +873,14 @@ fun Phase3ShellScreen(
                       }
                     }
                     "accounts" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("Accounts & Balances") { moreSubScreen = null }
+                      SubScreenBackHeader("Accounts & Balances", onBack = closeSubScreen)
                       AccountsTab(
                         state = uiState,
                         onRenameAccount = viewModel::renameAccount,
                         onVerifyAllBalances = viewModel::verifyAllBalanceChains,
                         onOpenAccountTransactions = { accId ->
                           viewModel.selectAccountFilter(accId)
+                          moreReturnTarget = null
                           moreSubScreen = null
                           selectedTab = 1
                           ledgerSubTab = 0
@@ -813,7 +891,7 @@ fun Phase3ShellScreen(
                       )
                     }
                     "rules" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("Categories & People Rules") { moreSubScreen = null }
+                      SubScreenBackHeader("Categories & People Rules", onBack = closeSubScreen)
                       RulesSettingsTab(
                         state = uiState,
                         onCreateRule = viewModel::createRule,
@@ -831,7 +909,7 @@ fun Phase3ShellScreen(
                       )
                     }
                     "sync_ai" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("Cloud Sync & AI Insights") { moreSubScreen = null }
+                      SubScreenBackHeader("Cloud Sync & AI Insights", onBack = closeSubScreen)
                       ReviewSyncAiTab(
                         currentUserId = currentUserId,
                         state = uiState.toPhase2Snapshot(),
@@ -842,11 +920,12 @@ fun Phase3ShellScreen(
                         activeAiLabel = uiState.activeAiBadgeLabel,
                         onOpenAiSettings = { moreSubScreen = "ai_settings" },
                         onBuildPayloadPreview = viewModel::previewAiInsightsPayload,
+                        onToggleCloudSync = viewModel::setCloudSyncEnabled,
                         modifier = Modifier.fillMaxSize(),
                       )
                     }
                     "ai_settings" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("AI Provider Keys & App Check") { moreSubScreen = null }
+                      SubScreenBackHeader("AI Provider Keys & App Check", onBack = closeSubScreen)
                       AiProviderSettingsScreen(
                         providerConfigs = uiState.aiProviderConfigs,
                         testResults = uiState.aiKeyTestResults,
@@ -869,7 +948,7 @@ fun Phase3ShellScreen(
                       onRestoreBackup = extViewModel::restoreEncryptedBackup,
                       onClearMessages = extViewModel::clearBackupMessages,
                       onSuppressNextBackgroundLock = onSuppressNextBackgroundLock,
-                      onBack = { moreSubScreen = null },
+                      onBack = closeSubScreen,
                       modifier = tabFillModifier,
                     )
                     "ai_privacy" -> AiPrivacyScreen(
@@ -877,11 +956,11 @@ fun Phase3ShellScreen(
                       onToggleOptOut = extViewModel::setAiPrivacyOptOut,
                       onBuildPayloadPreview = viewModel::previewAiInsightsPayload,
                       onOpenAiProviderSettings = { moreSubScreen = "ai_settings" },
-                      onBack = { moreSubScreen = null },
+                      onBack = closeSubScreen,
                       modifier = tabFillModifier,
                     )
                     "equb" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("Equb / Iqub Tracker") { moreSubScreen = null }
+                      SubScreenBackHeader("Equb / Iqub Tracker", onBack = closeSubScreen)
                       EqubTrackerScreen(
                         state = extState,
                         onCreateGroup = extViewModel::createEqubGroup,
@@ -889,40 +968,40 @@ fun Phase3ShellScreen(
                         onMarkPayout = extViewModel::markEqubPayoutReceived,
                         onArchiveGroup = extViewModel::archiveEqubGroup,
                         onDeleteGroup = extViewModel::deleteEqubGroup,
-                        onBack = { moreSubScreen = null },
+                        onBack = closeSubScreen,
                         modifier = Modifier.fillMaxSize(),
                       )
                     }
                     "recurring" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("Recurring Bills & Subscriptions") { moreSubScreen = null }
+                      SubScreenBackHeader("Recurring Bills & Subscriptions", onBack = closeSubScreen)
                       RecurringBillsScreen(
                         state = extState,
                         onCreateRule = extViewModel::createRecurringRule,
                         onToggleEnabled = extViewModel::toggleRecurringEnabled,
                         onLogNow = extViewModel::logRecurringNow,
                         onDeleteRule = extViewModel::deleteRecurringRule,
-                        onBack = { moreSubScreen = null },
+                        onBack = closeSubScreen,
                         modifier = Modifier.fillMaxSize(),
                       )
                     }
                     "savings" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("Savings Goals") { moreSubScreen = null }
+                      SubScreenBackHeader("Savings Goals", onBack = closeSubScreen)
                       SavingsGoalsScreen(
                         state = extState,
                         onCreateGoal = extViewModel::createSavingsGoal,
                         onContribute = extViewModel::contributeToSavingsGoal,
                         onDeleteGoal = extViewModel::deleteSavingsGoal,
-                        onBack = { moreSubScreen = null },
+                        onBack = closeSubScreen,
                         modifier = Modifier.fillMaxSize(),
                       )
                     }
                     "review" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("Review Queue") { moreSubScreen = null }
+                      SubScreenBackHeader("Review Queue", onBack = closeSubScreen)
                       ReviewQueueScreen(
                         state = extState,
                         onApprove = extViewModel::approveLowConfidence,
                         onDismiss = extViewModel::dismissLowConfidence,
-                        onBack = { moreSubScreen = null },
+                        onBack = closeSubScreen,
                         modifier = Modifier.fillMaxSize(),
                       )
                     }
@@ -931,7 +1010,10 @@ fun Phase3ShellScreen(
                         when (key) {
                           "loans" -> { selectedTab = 1; ledgerSubTab = 2 }
                           "cash" -> { selectedTab = 1; ledgerSubTab = 1 }
-                          else -> moreSubScreen = key
+                          else -> {
+                            moreReturnTarget = null
+                            moreSubScreen = key
+                          }
                         }
                       },
                       listState = moreHubListState,
@@ -978,6 +1060,7 @@ fun Phase3ShellScreen(
               selected = false,
               onClick = {
                 showAddSheet = false
+                moreReturnTarget = null
                 selectedTab = 3
                 moreSubScreen = "scanner"
                 smsSubTab = 0
@@ -1023,6 +1106,7 @@ fun Phase3ShellScreen(
               selected = false,
               onClick = {
                 showAddSheet = false
+                moreReturnTarget = null
                 moreSubScreen = "equb"
                 selectedTab = 3
               },
@@ -1034,6 +1118,7 @@ fun Phase3ShellScreen(
               selected = false,
               onClick = {
                 showAddSheet = false
+                moreReturnTarget = null
                 moreSubScreen = "recurring"
                 selectedTab = 3
               },
@@ -1045,6 +1130,7 @@ fun Phase3ShellScreen(
               selected = false,
               onClick = {
                 showAddSheet = false
+                moreReturnTarget = null
                 moreSubScreen = "savings"
                 selectedTab = 3
               },
@@ -1163,7 +1249,113 @@ fun Phase3ShellScreen(
         }
       }
     }
+
+    uiState.actions.pendingAiConfirmation?.let { confirmation ->
+      AiPayloadConfirmationDialog(
+        confirmation = confirmation,
+        onCancel = viewModel::cancelPendingAiRequest,
+        onConfirmSend = viewModel::confirmAndSendPendingAiRequest,
+      )
+    }
   }
+}
+
+@Composable
+fun AiPayloadConfirmationDialog(
+  confirmation: PendingAiConfirmation,
+  onCancel: () -> Unit,
+  onConfirmSend: () -> Unit,
+) {
+  val payload = confirmation.payload
+  AlertDialog(
+    onDismissRequest = onCancel,
+    title = {
+      Text(
+        text = "Review AI Request",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+      )
+    },
+    text = {
+      Column(
+        modifier =
+          Modifier.fillMaxWidth()
+            .heightIn(max = 360.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = "Feature: ${payload.featureLabel}",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Surface(
+          color = MaterialTheme.colorScheme.secondaryContainer,
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Text(
+              text = "Provider",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+              text = payload.targetProviderLabel,
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.testTag("ai_confirm_provider_name"),
+            )
+          }
+        }
+        Text(
+          text = "Exact anonymized payload to be sent:",
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.SemiBold,
+        )
+        payload.audioBytes?.let { bytes ->
+          Text(
+            text = "Attached audio clip: ${bytes.size} bytes (${payload.audioMimeType ?: "audio/mp4"})",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+        }
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceVariant,
+          shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = payload.request.prompt,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier.padding(10.dp).testTag("ai_confirm_payload_text"),
+          )
+        }
+      }
+    },
+    dismissButton = {
+      TextButton(
+        onClick = onCancel,
+        modifier = Modifier.testTag("ai_confirm_cancel_btn"),
+      ) {
+        Text("Cancel")
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = onConfirmSend,
+        enabled = payload.targetProvider != null,
+        modifier = Modifier.testTag("ai_confirm_send_btn"),
+      ) {
+        Text("Send")
+      }
+    },
+    modifier = Modifier.testTag("ai_confirm_send_dialog"),
+  )
 }
 
 @Composable

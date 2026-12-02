@@ -1,6 +1,7 @@
 package com.example.domain.ingestion
 
 import com.example.core.logging.SecureLogger
+import com.example.core.security.SenderChannelCatalog
 import com.example.data.local.preferences.UserPreferencesRepository
 import com.example.data.notifications.ImportedTransactionAlertInfo
 import com.example.domain.budget.BudgetAlertEvaluator
@@ -67,11 +68,31 @@ class TransactionIngestionCoordinator @Inject constructor(
   ): IngestOutcome {
     categoryRepository.seedDefaultsIfEmpty()
     val senderConfig = preferencesRepository.senderConfiguration.first()
+    val disabledSenders = preferencesRepository.disabledSenders.first()
+    val ownTransferMatchingEnabled = preferencesRepository.ownTransferMatchingEnabled.first()
     val userIdentity = preferencesRepository.userIdentityConfig.first()
 
     val normalized = TextNormalizer.normalize(rawBody)
     val parser = selectParser(senderAddress, normalized, senderConfig)
       ?: return IngestOutcome.Ignored("Sender not configured for Birr Tracker")
+
+    val primaryChannelKey =
+      when (parser.senderType) {
+        SenderType.TELEBIRR -> "TELEBIRR"
+        SenderType.BOA -> "BOA"
+        SenderType.CBE -> "CBE"
+        SenderType.CUSTOM -> senderAddress
+      }
+    if (SenderChannelCatalog.isSenderDisabled(primaryChannelKey, disabledSenders, senderAddress)) {
+      return IngestOutcome.Ignored("Sender disabled in Settings")
+    }
+
+    val parsedPreview = parser.parse(senderAddress, rawBody, receivedAtMillis, userIdentity)
+    if (parsedPreview is ParseResult.Success &&
+      SenderChannelCatalog.isSenderDisabled(parsedPreview.draft.senderKey, disabledSenders, senderAddress)
+    ) {
+      return IngestOutcome.Ignored("Sender disabled in Settings")
+    }
 
     val contentHash = TextNormalizer.sha256("$senderAddress|$receivedAtMillis|$normalized")
     val rawSmsId =
@@ -86,34 +107,39 @@ class TransactionIngestionCoordinator @Inject constructor(
         )
       )
 
-    return when (val result = parser.parse(senderAddress, rawBody, receivedAtMillis, userIdentity)) {
+    return when (parsedPreview) {
       is ParseResult.Ignored -> {
         transactionRepository.updateRawSmsOutcome(
           rawSmsId = rawSmsId,
           status = RawSmsParseStatus.IGNORED_OTP_OR_PROMO,
-          error = result.reason,
+          error = parsedPreview.reason,
           transactionId = null,
           parserVersion = parser.parserVersion,
           confidenceLabel = "IGNORED",
         )
-        IngestOutcome.Ignored(result.reason)
+        IngestOutcome.Ignored(parsedPreview.reason)
       }
 
       is ParseResult.Unparsed -> {
         transactionRepository.updateRawSmsOutcome(
           rawSmsId = rawSmsId,
           status = RawSmsParseStatus.UNPARSED,
-          error = result.reason,
+          error = parsedPreview.reason,
           transactionId = null,
           parserVersion = parser.parserVersion,
           confidenceLabel = "UNPARSED",
         )
         SecureLogger.w("Ingest", "Unparsed SMS stored for review from ${parser.senderType}")
-        IngestOutcome.Unparsed(rawSmsId, result.reason)
+        IngestOutcome.Unparsed(rawSmsId, parsedPreview.reason)
       }
 
       is ParseResult.Success -> {
-        persistParsedDraft(rawSmsId, normalized, result.draft)
+        persistParsedDraft(
+          rawSmsId = rawSmsId,
+          normalizedBody = normalized,
+          draft = parsedPreview.draft,
+          ownTransferMatchingEnabled = ownTransferMatchingEnabled,
+        )
       }
     }
   }
@@ -122,6 +148,7 @@ class TransactionIngestionCoordinator @Inject constructor(
     rawSmsId: Long,
     normalizedBody: String,
     draft: ParsedTransactionDraft,
+    ownTransferMatchingEnabled: Boolean = true,
   ): IngestOutcome {
     val dedupeKey =
       draft.referenceId?.takeIf { it.isNotBlank() }
@@ -189,16 +216,20 @@ class TransactionIngestionCoordinator @Inject constructor(
     val internalCategoryId = categories.firstOrNull { it.isInternalTransfer }?.id
 
     // Pair opposite-direction same-amount transactions within +/- 10 minutes across different accounts
-    val candidates =
-      transactionRepository.findTransferCandidates(
-        accountId = account.id,
-        amount = draft.amount,
-        minTimestamp = draft.timestamp - INTERNAL_TRANSFER_WINDOW_MS,
-        maxTimestamp = draft.timestamp + INTERNAL_TRANSFER_WINDOW_MS,
-        targetTimestamp = draft.timestamp,
-      )
     val matchingCounterpart =
-      candidates.firstOrNull { candidate -> isOppositeDirection(finalType, candidate.type) }
+      if (ownTransferMatchingEnabled) {
+        val candidates =
+          transactionRepository.findTransferCandidates(
+            accountId = account.id,
+            amount = draft.amount,
+            minTimestamp = draft.timestamp - INTERNAL_TRANSFER_WINDOW_MS,
+            maxTimestamp = draft.timestamp + INTERNAL_TRANSFER_WINDOW_MS,
+            targetTimestamp = draft.timestamp,
+          )
+        candidates.firstOrNull { candidate -> isOppositeDirection(finalType, candidate.type) }
+      } else {
+        null
+      }
     if (matchingCounterpart != null) {
       val groupId = matchingCounterpart.linkedTransferGroupId ?: UUID.randomUUID().toString()
       linkedGroupId = groupId

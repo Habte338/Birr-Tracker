@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,6 +75,7 @@ fun ReviewSyncAiTab(
   activeAiLabel: String = "Gemini (${AiProvider.GEMINI_FIREBASE_FREE_MODEL})",
   onOpenAiSettings: (() -> Unit)? = null,
   onBuildPayloadPreview: ((String) -> String)? = null,
+  onToggleCloudSync: (Boolean) -> Unit = {},
 ) {
   var geminiPrompt by remember { mutableStateOf("Summarize my imported ETB balances, total fees, and transfers.") }
   var payloadPreviewDialogText by remember { mutableStateOf<String?>(null) }
@@ -90,45 +92,49 @@ fun ReviewSyncAiTab(
       val syncState = state.actions.cloudSyncState
       val isBusy = syncState is CloudSyncUiState.Syncing || syncState is CloudSyncUiState.Restoring
       val (badgeLabel, badgeContainer, badgeContent) =
-        when (syncState) {
-          is CloudSyncUiState.Restoring ->
+        when {
+          !state.cloudSyncEnabled ->
+            Triple(
+              "Sync off",
+              MaterialTheme.colorScheme.surfaceVariant,
+              MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          syncState is CloudSyncUiState.Restoring ->
             Triple(
               "Restoring…",
               MaterialTheme.colorScheme.primaryContainer,
               MaterialTheme.colorScheme.onPrimaryContainer,
             )
-          is CloudSyncUiState.Syncing ->
+          syncState is CloudSyncUiState.Syncing ->
             Triple(
               "Syncing…",
               MaterialTheme.colorScheme.primaryContainer,
               MaterialTheme.colorScheme.onPrimaryContainer,
             )
-          is CloudSyncUiState.OfflineQueued ->
+          syncState is CloudSyncUiState.OfflineQueued ->
             Triple(
               "Offline (${syncState.pendingCount} queued)",
               MaterialTheme.colorScheme.secondaryContainer,
               MaterialTheme.colorScheme.onSecondaryContainer,
             )
-          is CloudSyncUiState.Error ->
+          syncState is CloudSyncUiState.Error ->
             Triple(
               "Sync issue",
               MaterialTheme.colorScheme.errorContainer,
               MaterialTheme.colorScheme.onErrorContainer,
             )
+          state.pendingSyncCount > 0 ->
+            Triple(
+              "${state.pendingSyncCount} pending",
+              MaterialTheme.colorScheme.secondaryContainer,
+              MaterialTheme.colorScheme.onSecondaryContainer,
+            )
           else ->
-            if (state.pendingSyncCount > 0) {
-              Triple(
-                "${state.pendingSyncCount} pending",
-                MaterialTheme.colorScheme.secondaryContainer,
-                MaterialTheme.colorScheme.onSecondaryContainer,
-              )
-            } else {
-              Triple(
-                "Auto-sync on",
-                SemanticIncome.copy(alpha = 0.14f),
-                SemanticIncome,
-              )
-            }
+            Triple(
+              "Auto-sync on",
+              SemanticIncome.copy(alpha = 0.14f),
+              SemanticIncome,
+            )
         }
 
       Column(
@@ -208,6 +214,34 @@ fun ReviewSyncAiTab(
           CloudMetricPill(label = "Loans", count = state.cloudLoansCount)
         }
 
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+              text = "Cloud Sync",
+              style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+              text =
+                if (state.cloudSyncEnabled) {
+                  "Auto-syncs structured ledger summaries to your Google account."
+                } else {
+                  "Off — Google Sign-In stays active, no data will be uploaded."
+                },
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(
+            checked = state.cloudSyncEnabled,
+            onCheckedChange = onToggleCloudSync,
+            modifier = Modifier.testTag("cloud_sync_enabled_switch"),
+          )
+        }
+
         Text(
           text = stringResource(R.string.cloud_sync_privacy_note),
           style = MaterialTheme.typography.bodySmall,
@@ -216,7 +250,7 @@ fun ReviewSyncAiTab(
 
         Button(
           onClick = { onSyncCloud(currentUserId) },
-          enabled = !isBusy,
+          enabled = state.cloudSyncEnabled && !isBusy,
           modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sync_cloud_button"),
         ) {
           if (isBusy) {

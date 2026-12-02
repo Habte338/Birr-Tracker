@@ -144,12 +144,14 @@ fun AppLockScreen(
             }
           }
         }
+        val dotSpacing = if (pinLength > 6) 10.dp else 14.dp
+        val dotSize = if (pinLength > 6) 15.dp else 18.dp
         Row(
           modifier =
             Modifier.padding(vertical = 6.dp)
               .graphicsLayer { translationX = shakeOffset.value }
               .testTag("pin_dots_row"),
-          horizontalArrangement = Arrangement.spacedBy(14.dp),
+          horizontalArrangement = Arrangement.spacedBy(dotSpacing),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           repeat(pinLength) { index ->
@@ -187,7 +189,7 @@ fun AppLockScreen(
               )
             Box(
               modifier =
-                Modifier.size(18.dp)
+                Modifier.size(dotSize)
                   .graphicsLayer {
                     scaleX = dotScale
                     scaleY = dotScale
