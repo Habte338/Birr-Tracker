@@ -12,10 +12,27 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.core.security.AnimationMode
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import android.app.ActivityManager
+import android.content.Context
+
 private val NoOpHapticFeedback =
   object : HapticFeedback {
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
   }
+
+@Composable
+fun rememberIsLowRamDevice(): Boolean {
+  if (LocalInspectionMode.current) return false
+  val context = LocalContext.current
+  return remember(context) {
+    runCatching {
+      val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+      am?.isLowRamDevice() == true
+    }.getOrDefault(false)
+  }
+}
 
 private val DarkColorScheme =
   darkColorScheme(
@@ -72,11 +89,13 @@ fun BirrTrackerTheme(
   val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
   val typography = remember(isAmharic) { birrTypography(isAmharic = isAmharic) }
   val systemReduceMotion = rememberSystemReduceMotion()
+  val isLowRam = rememberIsLowRamDevice()
   val effectiveAnimationMode =
     when {
       animationModeOverride != null -> animationModeOverride
       reduceMotionOverride -> AnimationMode.REDUCED
       systemReduceMotion -> AnimationMode.REDUCED
+      isLowRam -> AnimationMode.REDUCED
       else -> AnimationMode.FULL
     }
   val reduceMotion = effectiveAnimationMode != AnimationMode.FULL

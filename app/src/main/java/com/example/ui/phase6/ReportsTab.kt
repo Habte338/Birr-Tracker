@@ -834,10 +834,22 @@ private fun StatisticsBreakdownCard(
               .maxOfOrNull { if (showExpenseMetric) it.expense else it.income }
               ?.takeIf { it > BigDecimal.ZERO } ?: BigDecimal.ONE
           }
+        val barRatios =
+          remember(chartBuckets, showExpenseMetric, maxAmount) {
+            chartBuckets.map { bucket ->
+              val rawVal = if (showExpenseMetric) bucket.expense else bucket.income
+              val hasValue = rawVal > BigDecimal.ZERO
+              val ratio =
+                if (hasValue) {
+                  rawVal.divide(maxAmount, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
+                } else 0f
+              hasValue to ratio
+            }
+          }
 
         Canvas(modifier = Modifier.fillMaxWidth().height(132.dp)) {
           val chartHeight = size.height - 8f
-          val count = chartBuckets.size
+          val count = barRatios.size
           val slotWidth = size.width / count.toFloat()
           val barWidth = (slotWidth * 0.48f).coerceIn(10f, 36f)
 
@@ -852,14 +864,12 @@ private fun StatisticsBreakdownCard(
             )
           }
 
-          chartBuckets.forEachIndexed { idx, bucket ->
-            val rawVal = if (showExpenseMetric) bucket.expense else bucket.income
-            val ratio = rawVal.divide(maxAmount, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
-            val barHeight = if (rawVal > BigDecimal.ZERO) (chartHeight * ratio).coerceAtLeast(8f) else 4f
+          barRatios.forEachIndexed { idx, (hasValue, ratio) ->
+            val barHeight = if (hasValue) (chartHeight * ratio).coerceAtLeast(8f) else 4f
             val left = idx * slotWidth + (slotWidth - barWidth) / 2f
             val top = chartHeight - barHeight
             drawRoundRect(
-              color = if (rawVal > BigDecimal.ZERO) barColor else guideColor,
+              color = if (hasValue) barColor else guideColor,
               topLeft = Offset(left, top),
               size = Size(barWidth, barHeight),
               cornerRadius = CornerRadius(10f, 10f),

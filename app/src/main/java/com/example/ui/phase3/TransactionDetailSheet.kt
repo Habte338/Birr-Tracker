@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -648,11 +649,19 @@ fun TransactionDetailContent(
         }
 
         if (showSplitEditor) {
-          val allocated = draftSplits.fold(Money.ZERO) { acc, item ->
-            val amt = Money.parseEtb(item.amountText) ?: Money.ZERO
-            Money.normalizeScale(acc + amt)
-          }
-          val remaining = Money.normalizeScale(transaction.amount - allocated)
+          val allocated by
+            remember(transaction.amount, draftSplits) {
+              derivedStateOf {
+                draftSplits.fold(Money.ZERO) { acc, item ->
+                  val amt = Money.parseEtb(item.amountText) ?: Money.ZERO
+                  Money.normalizeScale(acc + amt)
+                }
+              }
+            }
+          val remaining by
+            remember(transaction.amount, draftSplits) {
+              derivedStateOf { Money.normalizeScale(transaction.amount - allocated) }
+            }
           Text(
             text = "Allocated ${Money.formatEtb(allocated, transaction.currency)} / ${Money.formatEtb(transaction.amount, transaction.currency)} · Remaining ${Money.formatEtb(remaining, transaction.currency)}",
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),

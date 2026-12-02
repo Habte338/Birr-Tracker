@@ -362,9 +362,12 @@ fun HomeTab(
 
           val exp = state.periodSummary.totalExpense
           val inc = state.periodSummary.totalIncome
-          val ratio = if (inc > BigDecimal.ZERO) {
-            exp.multiply(BigDecimal(100)).divide(inc, 0, java.math.RoundingMode.HALF_UP).toInt().coerceIn(0, 150)
-          } else 0
+          val ratio =
+            remember(exp, inc) {
+              if (inc > BigDecimal.ZERO) {
+                exp.multiply(BigDecimal(100)).divide(inc, 0, java.math.RoundingMode.HALF_UP).toInt().coerceIn(0, 150)
+              } else 0
+            }
 
           val ringColor = when {
             ratio >= 100 -> BudgetRingExceeded

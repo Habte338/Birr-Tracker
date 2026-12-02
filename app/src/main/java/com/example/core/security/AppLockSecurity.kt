@@ -222,12 +222,22 @@ data class SecuritySettingsConfig(
   val hasPinConfigured: Boolean
     get() = !pinHashB64.isNullOrBlank() && !pinSaltB64.isNullOrBlank()
 
-  fun effectiveAnimationMode(systemReduceMotion: Boolean): AnimationMode =
+  fun effectiveAnimationMode(
+    systemReduceMotion: Boolean,
+    isLowRam: Boolean = false,
+  ): AnimationMode =
     animationMode
-      ?: if (reduceMotionEnabled || systemReduceMotion) AnimationMode.REDUCED else AnimationMode.FULL
+      ?: if (reduceMotionEnabled || systemReduceMotion || isLowRam) {
+        AnimationMode.REDUCED
+      } else {
+        AnimationMode.FULL
+      }
 
-  fun isReduceMotionActive(systemReduceMotion: Boolean): Boolean =
-    effectiveAnimationMode(systemReduceMotion) != AnimationMode.FULL
+  fun isReduceMotionActive(
+    systemReduceMotion: Boolean,
+    isLowRam: Boolean = false,
+  ): Boolean =
+    effectiveAnimationMode(systemReduceMotion, isLowRam) != AnimationMode.FULL
 
   fun isItemMasked(itemKey: String): Boolean =
     if (balanceMasked) itemKey !in revealedBalanceKeys else itemKey in maskedBalanceKeys

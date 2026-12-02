@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,6 +125,7 @@ fun FoundationScreen(
         }
 
         is FoundationUiState.Ready -> {
+          val categoriesById = remember(state.categories) { state.categories.associateBy { it.id } }
           LazyColumn(
             modifier = Modifier
               .fillMaxWidth()
@@ -138,7 +140,7 @@ fun FoundationScreen(
             item {
               SeededRulesCard(
                 rules = state.rules,
-                categoriesById = state.categories.associateBy { it.id },
+                categoriesById = categoriesById,
               )
             }
             item { SenderConfigCard(config = state.senderConfig) }

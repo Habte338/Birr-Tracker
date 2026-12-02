@@ -72,9 +72,13 @@ fun ReportPreExportFilterSheet(
     }
 
   val startInvalid =
-    draft.startDateIso.isNotBlank() && ReportFilterSpec.parseIsoDateOrNull(draft.startDateIso) == null
+    remember(draft.startDateIso) {
+      draft.startDateIso.isNotBlank() && ReportFilterSpec.parseIsoDateOrNull(draft.startDateIso) == null
+    }
   val endInvalid =
-    draft.endDateIso.isNotBlank() && ReportFilterSpec.parseIsoDateOrNull(draft.endDateIso) == null
+    remember(draft.endDateIso) {
+      draft.endDateIso.isNotBlank() && ReportFilterSpec.parseIsoDateOrNull(draft.endDateIso) == null
+    }
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -295,7 +299,8 @@ fun ReportPreExportFilterSheet(
           onClick = { draft = draft.copy(accountId = null) },
           label = { Text("All Accounts") },
         )
-        accounts.filter { !it.isArchived }.forEach { acc ->
+        val activeAccounts = remember(accounts) { accounts.filter { !it.isArchived } }
+        activeAccounts.forEach { acc ->
           FilterChip(
             selected = draft.accountId == acc.id,
             onClick = { draft = draft.copy(accountId = acc.id) },

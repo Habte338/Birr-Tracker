@@ -70,31 +70,49 @@ object Money {
     return normalizeScale(amount.multiply(rate))
   }
 
+  private val standardFormatter: ThreadLocal<DecimalFormat> =
+    ThreadLocal.withInitial {
+      DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.US)).apply {
+        roundingMode = RoundingMode.HALF_UP
+      }
+    }
+
+  private val spaceFormatter: ThreadLocal<DecimalFormat> =
+    ThreadLocal.withInitial {
+      DecimalFormat(
+          "#,##0.00",
+          DecimalFormatSymbols(Locale.US).apply { groupingSeparator = ' ' },
+        )
+        .apply { roundingMode = RoundingMode.HALF_UP }
+    }
+
+  private val compactFormatter: ThreadLocal<DecimalFormat> =
+    ThreadLocal.withInitial {
+      DecimalFormat("#,##0", DecimalFormatSymbols(Locale.US)).apply {
+        roundingMode = RoundingMode.HALF_UP
+      }
+    }
+
+  private fun cachedFormatter(numberFormat: BirrNumberFormat): DecimalFormat =
+    when (numberFormat) {
+      BirrNumberFormat.COMPACT_WHOLE -> compactFormatter.get()!!
+      BirrNumberFormat.SPACE_GROUPED -> spaceFormatter.get()!!
+      BirrNumberFormat.STANDARD -> standardFormatter.get()!!
+    }
+
   fun formatEtb(
     amount: BigDecimal,
     currency: String = DEFAULT_CURRENCY,
     includeSign: Boolean = false,
     numberFormat: BirrNumberFormat = activeNumberFormat,
   ): String {
-    val symbols =
-      DecimalFormatSymbols(Locale.US).apply {
-        if (numberFormat == BirrNumberFormat.SPACE_GROUPED) {
-          groupingSeparator = ' '
-        }
-      }
-    val pattern =
-      when (numberFormat) {
-        BirrNumberFormat.COMPACT_WHOLE -> "#,##0"
-        BirrNumberFormat.STANDARD,
-        BirrNumberFormat.SPACE_GROUPED -> "#,##0.00"
-      }
     val valueToFormat =
       if (numberFormat == BirrNumberFormat.COMPACT_WHOLE) {
         amount.setScale(0, RoundingMode.HALF_UP)
       } else {
         amount
       }
-    val formatter = DecimalFormat(pattern, symbols)
+    val formatter = cachedFormatter(numberFormat)
     val prefix =
       when {
         includeSign && amount > BigDecimal.ZERO -> "+"
@@ -118,6 +136,31 @@ object Money {
         else -> "-"
       }
     return "$prefix$currency ••••••"
+  }
+
+  fun formatDisplayEtbDouble(
+    amount: Double,
+    masked: Boolean,
+    currency: String = DEFAULT_CURRENCY,
+    includeSign: Boolean = false,
+    numberFormat: BirrNumberFormat = activeNumberFormat,
+  ): String {
+    if (masked) {
+      val prefix =
+        when {
+          !includeSign -> ""
+          amount >= 0.0 -> "+"
+          else -> "-"
+        }
+      return "$prefix$currency ••••••"
+    }
+    val formatter = cachedFormatter(numberFormat)
+    val prefix =
+      when {
+        includeSign && amount > 0.0 -> "+"
+        else -> ""
+      }
+    return "$prefix$currency ${formatter.format(amount)}"
   }
 
   fun sum(values: Iterable<BigDecimal>): BigDecimal =

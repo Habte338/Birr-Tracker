@@ -1,12 +1,7 @@
 package com.example.ui.theme
 
 import android.provider.Settings
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import com.example.core.security.AnimationMode
 import com.example.domain.model.Money
 import java.math.BigDecimal
-import java.math.RoundingMode
 
 object BirrRadius {
   val xs = 8.dp
@@ -131,7 +124,8 @@ fun AnimatedBirrBalanceText(
 ) {
   val animMode = LocalAnimationMode.current
   val allowCountUp = animMode == AnimationMode.FULL
-  val targetFloat = remember(amount) { amount.toFloat() }
+  val targetDouble = remember(amount) { amount.toDouble() }
+  val targetFloat = remember(targetDouble) { targetDouble.toFloat() }
   var animateTarget by remember { mutableStateOf(targetFloat) }
 
   LaunchedEffect(amount) {
@@ -149,21 +143,26 @@ fun AnimatedBirrBalanceText(
       label = "birrBalanceCountUp",
     )
 
-  val displayAmount =
-    if (!allowCountUp || masked || kotlin.math.abs(animatedFloat - targetFloat) < 0.05f) {
-      amount
-    } else {
-      BigDecimal.valueOf(animatedFloat.toDouble()).setScale(2, RoundingMode.HALF_UP)
-    }
+  val isSettled =
+    !allowCountUp || masked || kotlin.math.abs(animatedFloat.toDouble() - targetDouble) < 0.05
 
   Text(
     text =
-      Money.formatDisplayEtb(
-        amount = displayAmount,
-        masked = masked,
-        currency = currency,
-        includeSign = includeSign,
-      ),
+      if (isSettled) {
+        Money.formatDisplayEtb(
+          amount = amount,
+          masked = masked,
+          currency = currency,
+          includeSign = includeSign,
+        )
+      } else {
+        Money.formatDisplayEtbDouble(
+          amount = animatedFloat.toDouble(),
+          masked = false,
+          currency = currency,
+          includeSign = includeSign,
+        )
+      },
     style = style,
     color = color,
     maxLines = maxLines,
@@ -177,36 +176,8 @@ fun BirrSkeletonCard(
   modifier: Modifier = Modifier,
   lines: Int = 2,
 ) {
-  val animMode = LocalAnimationMode.current
   val baseColor = MaterialTheme.colorScheme.surfaceVariant
-  val brush =
-    if (animMode == AnimationMode.FULL) {
-      val transition = rememberInfiniteTransition(label = "birrSkeletonShimmer")
-      val shimmerX by
-        transition.animateFloat(
-          initialValue = 0f,
-          targetValue = 900f,
-          animationSpec =
-            infiniteRepeatable(
-              animation = tween(durationMillis = 1100, easing = LinearEasing),
-              repeatMode = RepeatMode.Restart,
-            ),
-          label = "shimmerX",
-        )
-      Brush.linearGradient(
-        colors =
-          listOf(
-            baseColor.copy(alpha = 0.34f),
-            baseColor.copy(alpha = 0.68f),
-            baseColor.copy(alpha = 0.34f),
-          ),
-        start = Offset(shimmerX - 240f, 0f),
-        end = Offset(shimmerX, 180f),
-      )
-    } else {
-      val staticAlpha = if (animMode == AnimationMode.REDUCED) 0.48f else 0.42f
-      Brush.linearGradient(listOf(baseColor.copy(alpha = staticAlpha), baseColor.copy(alpha = staticAlpha)))
-    }
+  val brush = Brush.linearGradient(listOf(baseColor.copy(alpha = 0.52f), baseColor.copy(alpha = 0.52f)))
 
   BirrCard(modifier = modifier.fillMaxWidth().testTag("birr_skeleton_card")) {
     Column(
@@ -260,26 +231,6 @@ fun BirrFloatingEmptyState(
   modifier: Modifier = Modifier,
   tag: String = "birr_empty_state",
 ) {
-  val animMode = LocalAnimationMode.current
-  val floatOffsetY =
-    if (animMode == AnimationMode.FULL) {
-      val transition = rememberInfiniteTransition(label = "birrEmptyFloat")
-      val animated by
-        transition.animateFloat(
-          initialValue = -4f,
-          targetValue = 4f,
-          animationSpec =
-            infiniteRepeatable(
-              animation = tween(durationMillis = 1500, easing = BirrMotion.FadeEase),
-              repeatMode = RepeatMode.Reverse,
-            ),
-          label = "emptyFloatY",
-        )
-      animated
-    } else {
-      0f
-    }
-
   BirrCard(
     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
     modifier = modifier.fillMaxWidth().testTag(tag),
@@ -292,7 +243,6 @@ fun BirrFloatingEmptyState(
       Box(
         modifier =
           Modifier.size(48.dp)
-            .graphicsLayer { translationY = floatOffsetY }
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,

@@ -51,6 +51,7 @@ import com.example.core.security.SecuritySettingsConfig
 import com.example.domain.model.Account
 import com.example.ui.theme.BirrCard
 import com.example.ui.theme.birrPressable
+import com.example.ui.theme.rememberIsLowRamDevice
 import com.example.ui.theme.rememberSystemReduceMotion
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -87,7 +88,8 @@ fun SettingsHubScreen(
 ) {
   BackHandler(onBack = onBack)
   val systemReduceMotion = rememberSystemReduceMotion()
-  val activeAnimationMode = securitySettings.effectiveAnimationMode(systemReduceMotion)
+  val isLowRam = rememberIsLowRamDevice()
+  val activeAnimationMode = securitySettings.effectiveAnimationMode(systemReduceMotion, isLowRam)
 
   Column(modifier = modifier.fillMaxSize()) {
     Row(

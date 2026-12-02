@@ -314,14 +314,25 @@ fun DailyExpenseBarChart(
     points.maxOfOrNull { it.expense }?.takeIf { it > BigDecimal.ZERO } ?: BigDecimal.ONE
   }
   val peakPoint = remember(points) { points.maxByOrNull { it.expense } }
+  val barRatios =
+    remember(points, maxExpense) {
+      points.map { point ->
+        val hasValue = point.expense > BigDecimal.ZERO
+        val ratio =
+          if (hasValue) {
+            point.expense.divide(maxExpense, 4, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
+          } else 0f
+        hasValue to ratio
+      }
+    }
 
   Column(
     modifier = modifier.fillMaxWidth().testTag("daily_bar_chart"),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Canvas(modifier = Modifier.fillMaxWidth().height(120.dp)) {
-      if (points.isEmpty()) return@Canvas
-      val count = points.size
+      if (barRatios.isEmpty()) return@Canvas
+      val count = barRatios.size
       val slotWidth = size.width / count.toFloat()
       val barWidth = (slotWidth * 0.62f).coerceAtLeast(2f)
       val chartHeight = size.height - 6f
@@ -333,13 +344,8 @@ fun DailyExpenseBarChart(
         strokeWidth = 2f,
       )
 
-      points.forEachIndexed { index, point ->
-        val ratio =
-          point.expense
-            .divide(maxExpense, 4, RoundingMode.HALF_UP)
-            .toFloat()
-            .coerceIn(0f, 1f)
-        val barHeight = if (point.expense > BigDecimal.ZERO) {
+      barRatios.forEachIndexed { index, (hasValue, ratio) ->
+        val barHeight = if (hasValue) {
           (chartHeight * ratio).coerceAtLeast(6f)
         } else {
           3f
@@ -347,7 +353,7 @@ fun DailyExpenseBarChart(
         val left = index * slotWidth + (slotWidth - barWidth) / 2f
         val top = chartHeight - barHeight
         drawRoundRect(
-          color = if (point.expense > BigDecimal.ZERO) barColor else emptyBarColor,
+          color = if (hasValue) barColor else emptyBarColor,
           topLeft = Offset(left, top),
           size = Size(barWidth, barHeight),
           cornerRadius = CornerRadius(4f, 4f),

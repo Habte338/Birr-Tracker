@@ -129,6 +129,14 @@ fun DetectSendersTab(
 
   val categoriesById = remember(categories) { categories.associateBy { it.id } }
   val accountsById = remember(accounts) { accounts.associateBy { it.id } }
+  val senderStatsByAddress =
+    remember(transactions) {
+      transactions
+        .groupBy { it.rawSender.lowercase(Locale.US) }
+        .mapValues { (_, list) ->
+          list.size to list.count { it.categoryId == null && !it.isExcludedFromTotals }
+        }
+    }
 
   Column(
     modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -208,17 +216,19 @@ fun DetectSendersTab(
           )
         } else {
           state.actions.detectedSenders.forEach { summary ->
-            val isTelebirr =
-              state.senderConfiguration.telebirrSenders.any {
-                it.equals(summary.address, ignoreCase = true)
-              }
-            val isBoa =
-              state.senderConfiguration.boaSenders.any {
-                it.equals(summary.address, ignoreCase = true)
-              }
-            val isCbe =
-              state.senderConfiguration.cbeSenders.any {
-                it.equals(summary.address, ignoreCase = true)
+            val (isTelebirr, isBoa, isCbe) =
+              remember(summary.address, state.senderConfiguration) {
+                Triple(
+                  state.senderConfiguration.telebirrSenders.any {
+                    it.equals(summary.address, ignoreCase = true)
+                  },
+                  state.senderConfiguration.boaSenders.any {
+                    it.equals(summary.address, ignoreCase = true)
+                  },
+                  state.senderConfiguration.cbeSenders.any {
+                    it.equals(summary.address, ignoreCase = true)
+                  },
+                )
               }
             val boundLabel =
               when {
@@ -227,10 +237,8 @@ fun DetectSendersTab(
                 isCbe -> "CBE"
                 else -> null
               }
-            val senderTxs =
-              transactions.filter { it.rawSender.equals(summary.address, ignoreCase = true) }
-            val uncategorizedCount =
-              senderTxs.count { it.categoryId == null && !it.isExcludedFromTotals }
+            val (importedCount, uncategorizedCount) =
+              senderStatsByAddress[summary.address.lowercase(Locale.US)] ?: (0 to 0)
 
             Card(
               onClick = { onInspectSender(summary.address) },
@@ -284,13 +292,13 @@ fun DetectSendersTab(
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                if (senderTxs.isNotEmpty()) {
+                if (importedCount > 0) {
                   Text(
                     text =
                       if (uncategorizedCount > 0) {
-                        "${senderTxs.size} imported · $uncategorizedCount need category — tap to categorize"
+                        "$importedCount imported · $uncategorizedCount need category — tap to categorize"
                       } else {
-                        "${senderTxs.size} imported & categorized"
+                        "$importedCount imported & categorized"
                       },
                     style = MaterialTheme.typography.labelSmall,
                     color =
@@ -481,8 +489,13 @@ fun DetectSendersTab(
         }
 
         val unaddedSuggestions =
-          state.userIdentityConfig.suggestedNamesFromSms.filter { suggested ->
-            state.userIdentityConfig.ownNameAliases.none { it.equals(suggested, ignoreCase = true) }
+          remember(
+            state.userIdentityConfig.suggestedNamesFromSms,
+            state.userIdentityConfig.ownNameAliases,
+          ) {
+            state.userIdentityConfig.suggestedNamesFromSms.filter { suggested ->
+              state.userIdentityConfig.ownNameAliases.none { it.equals(suggested, ignoreCase = true) }
+            }
           }
         if (unaddedSuggestions.isNotEmpty()) {
           Text(
@@ -608,6 +621,7 @@ private fun SenderInspectorModalSheet(
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val dateFmt = remember { DateTimeFormatter.ofPattern("dd MMM · HH:mm", Locale.US) }
+  val addisZone = remember { ZoneId.of("Africa/Addis_Ababa") }
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -676,9 +690,9 @@ private fun SenderInspectorModalSheet(
           val cat = tx.categoryId?.let { categoriesById[it] }
           val acc = accountsById[tx.accountId]
           val timeStr =
-            dateFmt.format(
-              Instant.ofEpochMilli(tx.timestamp).atZone(ZoneId.of("Africa/Addis_Ababa"))
-            )
+            remember(tx.timestamp, dateFmt, addisZone) {
+              dateFmt.format(Instant.ofEpochMilli(tx.timestamp).atZone(addisZone))
+            }
           Card(
             onClick = { onSelectTransaction(tx) },
             colors =
@@ -764,9 +778,9 @@ private fun SenderInspectorModalSheet(
           messages.forEachIndexed { idx, msg ->
             var showFullBody by remember(msg.timestampMillis, idx) { mutableStateOf(false) }
             val timeStr =
-              dateFmt.format(
-                Instant.ofEpochMilli(msg.timestampMillis).atZone(ZoneId.of("Africa/Addis_Ababa"))
-              )
+              remember(msg.timestampMillis, dateFmt, addisZone) {
+                dateFmt.format(Instant.ofEpochMilli(msg.timestampMillis).atZone(addisZone))
+              }
             Card(
               colors =
                 CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

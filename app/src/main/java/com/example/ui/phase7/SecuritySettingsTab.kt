@@ -88,6 +88,7 @@ import com.example.domain.notifications.SummaryPeriod
 import com.example.ui.phase3.BirrTrackerUiState
 import com.example.ui.theme.BirrCard
 import com.example.ui.theme.SemanticIncome
+import com.example.ui.theme.rememberIsLowRamDevice
 import com.example.ui.theme.rememberSystemReduceMotion
 import java.math.BigDecimal
 
@@ -127,6 +128,7 @@ fun SecuritySettingsTab(
   val context = LocalContext.current
   val security = state.securitySettings
   val systemReduceMotion = rememberSystemReduceMotion()
+  val isLowRam = rememberIsLowRamDevice()
   val notifications = state.notificationSettings
   val biometricStatus = remember(context) { BiometricPromptHelper.checkStatus(context) }
 
@@ -528,13 +530,13 @@ fun SecuritySettingsTab(
               }
             }
             Switch(
-              checked = security.isReduceMotionActive(systemReduceMotion),
+              checked = security.isReduceMotionActive(systemReduceMotion, isLowRam),
               onCheckedChange = onToggleReduceMotion,
               modifier = Modifier.testTag("reduce_motion_switch"),
             )
           }
 
-          val activeAnimationMode = security.effectiveAnimationMode(systemReduceMotion)
+          val activeAnimationMode = security.effectiveAnimationMode(systemReduceMotion, isLowRam)
           Text(
             text =
               if (security.animationMode == null) {
