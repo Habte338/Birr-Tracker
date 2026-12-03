@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -87,6 +88,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.security.BalanceMaskKeys
+import com.example.domain.categorization.NameSuggestionHelper
 import com.example.domain.ledger.LoanAndCashCalculator
 import com.example.domain.model.LoanDirection
 import com.example.domain.model.LoanEntry
@@ -127,6 +129,7 @@ fun LoanLedgerTab(
   onSendWeeklyReminderNow: () -> String,
   onToggleItemBalanceMask: (String) -> Unit,
   modifier: Modifier = Modifier,
+  savedNameSuggestions: List<String> = emptyList(),
   listState: LazyListState = rememberLazyListState(),
 ) {
   val haptics = LocalHapticFeedback.current
@@ -279,13 +282,28 @@ fun LoanLedgerTab(
       // Weekly Open Loans Reminder Card
       item {
         val hasOverdue = summary.overdueCount > 0
+        val reminderContainer =
+          if (hasOverdue) MaterialTheme.colorScheme.errorContainer
+          else MaterialTheme.colorScheme.surface
+        val reminderTitleColor =
+          if (hasOverdue) MaterialTheme.colorScheme.onErrorContainer
+          else MaterialTheme.colorScheme.onSurface
+        val reminderSecondaryColor =
+          if (hasOverdue) MaterialTheme.colorScheme.onErrorContainer
+          else MaterialTheme.colorScheme.onSurfaceVariant
+        val reminderBorderColor =
+          if (hasOverdue) MaterialTheme.colorScheme.error
+          else MaterialTheme.colorScheme.outlineVariant
+        val reminderBadgeBg =
+          if (hasOverdue) MaterialTheme.colorScheme.error
+          else MaterialTheme.colorScheme.primaryContainer
+        val reminderBadgeFg =
+          if (hasOverdue) MaterialTheme.colorScheme.onError
+          else MaterialTheme.colorScheme.onPrimaryContainer
+
         BirrCard(
-          containerColor =
-            if (hasOverdue) SemanticBorrowedBg.copy(alpha = 0.65f)
-            else MaterialTheme.colorScheme.surface,
-          borderColor =
-            if (hasOverdue) SemanticBorrowed.copy(alpha = 0.35f)
-            else MaterialTheme.colorScheme.outlineVariant,
+          containerColor = reminderContainer,
+          borderColor = reminderBorderColor,
           modifier = Modifier.fillMaxWidth().testTag("weekly_loan_reminder_card"),
         ) {
           Column(
@@ -304,9 +322,7 @@ fun LoanLedgerTab(
               ) {
                 Surface(
                   shape = RoundedCornerShape(12.dp),
-                  color =
-                    if (hasOverdue) SemanticBorrowed.copy(alpha = 0.14f)
-                    else MaterialTheme.colorScheme.primaryContainer,
+                  color = reminderBadgeBg,
                   modifier = Modifier.size(38.dp),
                 ) {
                   Box(contentAlignment = Alignment.Center) {
@@ -314,7 +330,7 @@ fun LoanLedgerTab(
                       imageVector =
                         if (hasOverdue) Icons.Filled.Warning else Icons.Filled.NotificationsActive,
                       contentDescription = null,
-                      tint = if (hasOverdue) SemanticBorrowed else MaterialTheme.colorScheme.primary,
+                      tint = reminderBadgeFg,
                       modifier = Modifier.size(20.dp),
                     )
                   }
@@ -324,6 +340,7 @@ fun LoanLedgerTab(
                     text = "Weekly Open Loan Reminder",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
+                    color = reminderTitleColor,
                   )
                   Text(
                     text =
@@ -336,17 +353,23 @@ fun LoanLedgerTab(
                         else -> "${summary.openCount} open entry(ies) tracked weekly"
                       },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (hasOverdue) SemanticBorrowed else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = reminderSecondaryColor,
+                    fontWeight = if (hasOverdue) FontWeight.SemiBold else FontWeight.Normal,
                   )
                 }
               }
             }
 
             if (summary.openLoans.isNotEmpty()) {
-              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+              HorizontalDivider(
+                color =
+                  if (hasOverdue) MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                  else MaterialTheme.colorScheme.outlineVariant,
+              )
               Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 summary.openLoans.take(4).forEach { openLoan ->
                   val isLent = openLoan.direction == LoanDirection.LENT
+                  val isItemOverdue = LoanAndCashCalculator.isOverdue(openLoan)
                   Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -358,6 +381,7 @@ fun LoanLedgerTab(
                           "${openLoan.personName} · ${if (isLent) "Lent" else "Borrowed"}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
+                        color = reminderTitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                       )
@@ -365,8 +389,12 @@ fun LoanLedgerTab(
                         text = LoanAndCashCalculator.dueStatusLabel(openLoan.dueDateMillis, openLoan.isPaid),
                         style = MaterialTheme.typography.labelSmall,
                         color =
-                          if (LoanAndCashCalculator.isOverdue(openLoan)) SemanticExpense
-                          else MaterialTheme.colorScheme.onSurfaceVariant,
+                          when {
+                            hasOverdue -> MaterialTheme.colorScheme.onErrorContainer
+                            isItemOverdue -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                          },
+                        fontWeight = if (isItemOverdue) FontWeight.SemiBold else FontWeight.Normal,
                       )
                     }
                     Row(
@@ -376,10 +404,16 @@ fun LoanLedgerTab(
                       Text(
                         text = Money.formatDisplayEtb(openLoan.amount, masked),
                         style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
-                        color = if (isLent) SemanticLent else SemanticBorrowed,
+                        color =
+                          when {
+                            hasOverdue -> MaterialTheme.colorScheme.onErrorContainer
+                            isLent -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.error
+                          },
                       )
                       TextButton(
                         onClick = { onMarkPaid(openLoan.id) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = reminderTitleColor),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.defaultMinSize(minHeight = 36.dp),
                       ) {
@@ -394,6 +428,15 @@ fun LoanLedgerTab(
             OutlinedButton(
               onClick = { reminderFeedback = onSendWeeklyReminderNow() },
               shape = RoundedCornerShape(14.dp),
+              colors =
+                ButtonDefaults.outlinedButtonColors(
+                  contentColor = if (hasOverdue) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,
+                ),
+              border =
+                BorderStroke(
+                  1.dp,
+                  if (hasOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
+                ),
               modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("send_loan_reminder_btn"),
             ) {
               Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -405,7 +448,7 @@ fun LoanLedgerTab(
               Text(
                 text = msg,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = reminderTitleColor,
                 modifier = Modifier.testTag("loan_reminder_status"),
               )
             }
@@ -495,6 +538,7 @@ fun LoanLedgerTab(
     }
     if (showAddDialog) {
       AddLoanDialog(
+        savedNameSuggestions = savedNameSuggestions,
         onDismiss = { showAddDialog = false },
         onSave = { name, amountText, dir, loanDate, dueDate, notes ->
           val err = onAddLoan(name, amountText, dir, loanDate, dueDate, notes)
@@ -739,6 +783,7 @@ private fun LoanEntryCard(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddLoanDialog(
+  savedNameSuggestions: List<String> = emptyList(),
   onDismiss: () -> Unit,
   onSave: (String, String, LoanDirection, Long, Long?, String) -> String?,
 ) {
@@ -756,6 +801,11 @@ private fun AddLoanDialog(
 
   var pickingLoanDate by remember { mutableStateOf(false) }
   var pickingDueDate by remember { mutableStateOf(false) }
+
+  val filteredNameSuggestions =
+    remember(savedNameSuggestions, personName) {
+      NameSuggestionHelper.filterSuggestions(savedNameSuggestions, personName, limit = 5)
+    }
 
   val loanDateStr =
     remember(loanDateMillis) {
@@ -827,6 +877,25 @@ private fun AddLoanDialog(
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().testTag("loan_person_input"),
           )
+
+          if (filteredNameSuggestions.isNotEmpty()) {
+            FlowRow(
+              modifier = Modifier.fillMaxWidth().testTag("loan_name_suggestions_row"),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              filteredNameSuggestions.forEachIndexed { idx, suggestion ->
+                AssistChip(
+                  onClick = {
+                    personName = suggestion
+                    errorText = null
+                  },
+                  label = { Text(suggestion, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                  modifier = Modifier.testTag("loan_name_suggestion_$idx"),
+                )
+              }
+            }
+          }
 
           OutlinedTextField(
             value = amountText,

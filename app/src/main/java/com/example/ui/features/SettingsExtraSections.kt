@@ -43,9 +43,6 @@ import java.util.Locale
 @Composable
 fun NotificationsSettingsCard(
   notificationSettings: NotificationSettingsConfig,
-  onToggleDailySummary: (Boolean) -> Unit,
-  onToggleWeeklySummary: (Boolean) -> Unit,
-  onToggleMonthlySummary: (Boolean) -> Unit,
   onSetSummaryDeliveryTime: (hour: Int, minute: Int) -> Unit,
   onToggleBudgetAlert80: (Boolean) -> Unit,
   onToggleBudgetAlert100: (Boolean) -> Unit,
@@ -55,30 +52,6 @@ fun NotificationsSettingsCard(
 
   BirrCard(modifier = Modifier.fillMaxWidth()) {
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      SettingsToggleRow(
-        title = "Daily summary",
-        subtitle = "End-of-day total spend and cashflow summary",
-        checked = notificationSettings.dailySummaryEnabled,
-        onCheckedChange = onToggleDailySummary,
-        testTag = "settings_summary_daily_switch",
-      )
-      HorizontalDivider()
-      SettingsToggleRow(
-        title = "Weekly summary",
-        subtitle = "Sunday summary of week spend and top categories",
-        checked = notificationSettings.weeklySummaryEnabled,
-        onCheckedChange = onToggleWeeklySummary,
-        testTag = "settings_summary_weekly_switch",
-      )
-      HorizontalDivider()
-      SettingsToggleRow(
-        title = "Monthly summary",
-        subtitle = "End-of-month ledger totals and savings snapshot",
-        checked = notificationSettings.monthlySummaryEnabled,
-        onCheckedChange = onToggleMonthlySummary,
-        testTag = "settings_summary_monthly_switch",
-      )
-      HorizontalDivider()
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,

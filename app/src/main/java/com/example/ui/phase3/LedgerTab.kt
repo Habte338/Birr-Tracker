@@ -176,6 +176,7 @@ fun LedgerTab(
   calendarMode: CalendarMode = CalendarMode.GREGORIAN,
   isAmharic: Boolean = false,
   usdExchangeRateToEtb: BigDecimal = Money.DEFAULT_USD_RATE_ETB,
+  savedNameSuggestions: List<String> = emptyList(),
   transactionSplitsMap: Map<Long, List<TransactionSplit>> = emptyMap(),
   voiceAmplitude: Int = 0,
   listState: LazyListState = rememberLazyListState(),
@@ -559,12 +560,26 @@ fun LedgerTab(
             }
 
             // Clean Search Input
-            item {
+            item(key = "ledger_search_bar") {
               OutlinedTextField(
                 value = state.filter.searchQuery,
                 onValueChange = onSearchQueryChange,
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                placeholder = { Text("Search person, merchant, tag, or reference ID") },
+                trailingIcon =
+                  if (state.filter.searchQuery.isNotEmpty()) {
+                    {
+                      IconButton(
+                        onClick = { onSearchQueryChange("") },
+                        modifier = Modifier.testTag("ledger_search_clear_btn"),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Filled.Close,
+                          contentDescription = "Clear search",
+                        )
+                      }
+                    }
+                  } else null,
+                placeholder = { Text("Search name, category, note, or amount") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors =
@@ -736,25 +751,32 @@ fun LedgerTab(
 
             // Empty State
             if (state.filteredTransactions.isEmpty()) {
-              item {
-                BirrCard(modifier = Modifier.fillMaxWidth()) {
+              item(key = "ledger_empty_state") {
+                val hasActiveSearch = state.allTransactions.isNotEmpty() && state.filter.searchQuery.isNotBlank()
+                BirrCard(modifier = Modifier.fillMaxWidth().testTag("ledger_empty_card")) {
                   Column(
                     modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                   ) {
                     Text(
                       text =
-                        if (state.allTransactions.isEmpty()) "No Transactions Imported Yet"
-                        else "No Matching Transactions",
+                        when {
+                          state.allTransactions.isEmpty() -> "No Transactions Imported Yet"
+                          hasActiveSearch -> "No matches"
+                          else -> "No Matching Transactions"
+                        },
                       style = MaterialTheme.typography.titleMedium,
                       modifier = Modifier.semantics { heading() },
                     )
                     Text(
                       text =
-                        if (state.allTransactions.isEmpty()) {
-                          "Scan your device SMS inbox or import Ethiopian Telebirr, BOA, Awash & CBE SMS messages."
-                        } else {
-                          "Try clearing your search query or switching the month/type filter."
+                        when {
+                          state.allTransactions.isEmpty() ->
+                            "Scan your device SMS inbox or import Ethiopian Telebirr, BOA, Awash & CBE SMS messages."
+                          hasActiveSearch ->
+                            "No transactions matched \"${state.filter.searchQuery.trim()}\"."
+                          else ->
+                            "Try switching the month or type filter."
                         },
                       style = MaterialTheme.typography.bodyMedium,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -764,6 +786,19 @@ fun LedgerTab(
                         onClick = onGoToScanner,
                         label = { Text("Open SMS & Fixture Lab") },
                         modifier = Modifier.testTag("empty_go_scanner_chip"),
+                      )
+                    } else if (hasActiveSearch) {
+                      AssistChip(
+                        onClick = { onSearchQueryChange("") },
+                        leadingIcon = {
+                          Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                          )
+                        },
+                        label = { Text("Clear search") },
+                        modifier = Modifier.testTag("empty_clear_search_btn"),
                       )
                     }
                   }
@@ -845,6 +880,7 @@ fun LedgerTab(
     ManualTransactionDialog(
       accounts = state.accounts,
       categories = state.categories,
+      savedNameSuggestions = savedNameSuggestions,
       usdExchangeRateToEtb = usdExchangeRateToEtb,
       onDismiss = { showManualDialog = false },
       onSmartParse = onSmartParseManual,

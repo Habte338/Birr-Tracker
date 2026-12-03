@@ -11,19 +11,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Handshake
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,13 +52,8 @@ fun MoreHubScreen(
     }
 
     val features = listOf(
-      Triple("settings", "Settings", "Appearance, Security, Accounts & SMS, AI, Notifications, Backup & Data"),
-      Triple("security", "App Lock, Themes & Calendar", "Configure PIN, biometric lock, light/dark themes & Ethiopian calendar"),
-      Triple("scanner", "SMS Scanner, Paste & Senders", "Scan SMS inbox, paste bank/Telebirr SMS or detect bank senders"),
-      Triple("accounts", "Accounts & Balances", "View and rename connected bank/Telebirr accounts & audit chains"),
+      Triple("settings", "Settings", "Appearance, Security, Accounts & SMS, AI, Money plans, Notifications, Backup & Data"),
       Triple("rules", "Categories & People Rules", "Manage auto-categorization rules, people mappings & custom categories"),
-      Triple("sync_ai", "Cloud Sync & AI Insights", "Sync Firestore ledger backup and ask AI about your spending"),
-      Triple("ai_settings", "AI Provider Keys & App Check", "Configure Gemini, OpenAI, DeepSeek, Claude keys & fallback order"),
       Triple("backup", "Encrypted Backup (.birrenc)", "Export and restore secure local AES-256 backup files"),
       Triple("ai_privacy", "AI Privacy & Prompt Preview", "Inspect AI payload previews and configure provider opt-outs"),
       Triple("equb", "Equb / Iqub Tracker", "Track contributions, payout turns & pot size"),
@@ -90,12 +81,7 @@ fun MoreHubScreen(
           Icon(
             imageVector = when (key) {
               "settings" -> Icons.Filled.Settings
-              "security" -> Icons.Filled.Security
-              "scanner" -> Icons.Filled.Sms
-              "accounts" -> Icons.Filled.AccountBalanceWallet
               "rules" -> Icons.Filled.Rule
-              "sync_ai" -> Icons.Filled.CloudSync
-              "ai_settings" -> Icons.Filled.Key
               "backup" -> Icons.Filled.CloudSync
               "ai_privacy" -> Icons.Filled.AutoAwesome
               "equb" -> Icons.Filled.Groups

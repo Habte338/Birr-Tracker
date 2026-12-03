@@ -40,8 +40,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ai.VoiceParsedDraft
+import com.example.domain.categorization.NameSuggestionHelper
 import com.example.domain.model.Account
 import com.example.domain.model.Category
 import com.example.domain.model.Money
@@ -56,6 +58,7 @@ fun ManualTransactionDialog(
   initialAmount: String = "",
   initialCounterparty: String = "",
   initialNotes: String = "",
+  savedNameSuggestions: List<String> = emptyList(),
   usdExchangeRateToEtb: BigDecimal = Money.DEFAULT_USD_RATE_ETB,
   onDismiss: () -> Unit,
   onSmartParse: (String, (VoiceParsedDraft) -> Unit, (String) -> Unit) -> Unit = { _, _, _ -> },
@@ -88,6 +91,10 @@ fun ManualTransactionDialog(
 
   var showInlineNewCat by remember { mutableStateOf(false) }
   var newCatDraft by remember { mutableStateOf("") }
+  val filteredNameSuggestions =
+    remember(savedNameSuggestions, counterpartyInput) {
+      NameSuggestionHelper.filterSuggestions(savedNameSuggestions, counterpartyInput, limit = 5)
+    }
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -267,6 +274,22 @@ fun ManualTransactionDialog(
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("manual_counterparty_input"),
           )
+
+          if (filteredNameSuggestions.isNotEmpty()) {
+            FlowRow(
+              modifier = Modifier.fillMaxWidth().testTag("manual_name_suggestions_row"),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              filteredNameSuggestions.forEachIndexed { idx, suggestion ->
+                AssistChip(
+                  onClick = { counterpartyInput = suggestion },
+                  label = { Text(suggestion, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                  modifier = Modifier.testTag("manual_name_suggestion_$idx"),
+                )
+              }
+            }
+          }
 
           Text("Category", style = MaterialTheme.typography.labelLarge)
           FlowRow(

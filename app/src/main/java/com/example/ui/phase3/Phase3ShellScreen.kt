@@ -112,6 +112,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.security.AppLanguage
+import com.example.domain.categorization.NameSuggestionHelper
 import com.example.ui.features.AiPrivacyScreen
 import com.example.ui.features.EncryptedBackupScreen
 import com.example.ui.features.EqubTrackerScreen
@@ -188,6 +189,27 @@ fun Phase3ShellScreen(
   val lifecycleOwner = LocalLifecycleOwner.current
   val isAmharic = uiState.securitySettings.appLanguage == AppLanguage.AMHARIC
   val calendarMode = extState.calendarMode
+  val savedNameSuggestions =
+    remember(uiState.allTransactions, uiState.loans, extState.equbGroups, uiState.rules) {
+      NameSuggestionHelper.buildSavedNames(
+        transactions = uiState.allTransactions,
+        loans = uiState.loans,
+        equbGroups = extState.equbGroups,
+        rules = uiState.rules,
+      )
+    }
+  val equbActiveCount = remember(extState.equbGroups) { extState.equbGroups.count { !it.isArchived } }
+  val savingsGoalsCount = extState.savingsGoals.size
+  val (recurringSubscriptionsCount, recurringBillsCount) =
+    remember(extState.recurringRules) {
+      val subs =
+        extState.recurringRules.count { rule ->
+          val haystack = "${rule.title} ${rule.notes.orEmpty()}".lowercase()
+          listOf("sub", "netflix", "spotify", "icloud", "youtube", "prime", "dstv", "wifi", "internet", "airtime", "bundle", "membership", "streaming")
+            .any { kw -> kw in haystack }
+        }
+      subs to (extState.recurringRules.size - subs)
+    }
 
   LaunchedEffect(currentUserId) {
     viewModel.bindAuthenticatedUser(currentUserId)
@@ -637,6 +659,7 @@ fun Phase3ShellScreen(
                           calendarMode = calendarMode,
                           isAmharic = isAmharic,
                           usdExchangeRateToEtb = extState.usdExchangeRateToEtb,
+                          savedNameSuggestions = savedNameSuggestions,
                           transactionSplitsMap = extState.transactionSplitsMap,
                           voiceAmplitude = voiceAmplitude,
                           listState = ledgerListState,
@@ -669,6 +692,7 @@ fun Phase3ShellScreen(
                           onDeleteLoan = viewModel::deleteLoan,
                           onSendWeeklyReminderNow = viewModel::sendWeeklyLoanReminderNow,
                           onToggleItemBalanceMask = viewModel::toggleItemBalanceMask,
+                          savedNameSuggestions = savedNameSuggestions,
                           listState = loansListState,
                           modifier = Modifier.fillMaxSize(),
                         )
@@ -751,6 +775,10 @@ fun Phase3ShellScreen(
                       ledgerDefaultPeriod = uiState.ledgerDefaultPeriod,
                       widgetEnabled = uiState.widgetEnabled,
                       widgetAccountIds = uiState.widgetAccountIds,
+                      equbCount = equbActiveCount,
+                      savingsGoalsCount = savingsGoalsCount,
+                      recurringBillsCount = recurringBillsCount,
+                      recurringSubscriptionsCount = recurringSubscriptionsCount,
                       onSelectAnimationMode = viewModel::setAnimationMode,
                       onToggleCloudSync = viewModel::setCloudSyncEnabled,
                       onToggleHaptics = viewModel::setHapticsEnabled,
@@ -1147,6 +1175,7 @@ fun Phase3ShellScreen(
       ManualTransactionDialog(
         accounts = uiState.accounts,
         categories = uiState.categories,
+        savedNameSuggestions = savedNameSuggestions,
         usdExchangeRateToEtb = extState.usdExchangeRateToEtb,
         onDismiss = { showQuickManualDialog = false },
         onSmartParse = viewModel::smartParseDraftForManual,

@@ -19,20 +19,23 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Sms
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -71,6 +74,10 @@ fun SettingsHubScreen(
   ledgerDefaultPeriod: LedgerDefaultPeriod = LedgerDefaultPeriod.MONTHLY,
   widgetEnabled: Boolean = true,
   widgetAccountIds: Set<Long> = emptySet(),
+  equbCount: Int = 0,
+  savingsGoalsCount: Int = 0,
+  recurringBillsCount: Int = 0,
+  recurringSubscriptionsCount: Int = 0,
   onToggleHaptics: (Boolean) -> Unit = {},
   onToggleBalanceMaskDefault: (Boolean) -> Unit = {},
   onToggleOwnTransferMatching: (Boolean) -> Unit = {},
@@ -129,8 +136,8 @@ fun SettingsHubScreen(
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SettingsLinkRow(
               icon = Icons.Filled.Palette,
-              title = "Theme, Language & Calendar",
-              subtitle = "Light/dark theme (${securitySettings.themeMode.label}), Amharic/English, calendar",
+              title = "Theme, Language, Masking & Motion",
+              subtitle = "Theme (${securitySettings.themeMode.label}), Amharic/English, calendar, animations (${activeAnimationMode.label})",
               testTag = "settings_item_appearance",
               onClick = { onNavigateDestination("security") },
             )
@@ -142,48 +149,6 @@ fun SettingsHubScreen(
               onCheckedChange = onToggleHaptics,
               testTag = "settings_haptics_switch",
             )
-            HorizontalDivider()
-            SettingsToggleRow(
-              title = "Hide balances by default",
-              subtitle = "Mask balances across Home and Ledger until revealed",
-              checked = securitySettings.balanceMasked,
-              onCheckedChange = onToggleBalanceMaskDefault,
-              testTag = "settings_balance_masking_switch",
-            )
-            HorizontalDivider()
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.Animation,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-              )
-              Column {
-                Text("Animations", style = MaterialTheme.typography.titleSmall)
-                Text(
-                  text =
-                    if (securitySettings.animationMode == null) {
-                      "Following system reduce-motion setting (${activeAnimationMode.label})"
-                    } else {
-                      "Motion level: ${activeAnimationMode.label}"
-                    },
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              AnimationMode.entries.forEach { mode ->
-                FilterChip(
-                  selected = activeAnimationMode == mode,
-                  onClick = { onSelectAnimationMode(mode) },
-                  label = { Text(mode.label) },
-                  modifier = Modifier.testTag("settings_anim_mode_${mode.storageKey}"),
-                )
-              }
-            }
           }
         }
       }
@@ -242,9 +207,6 @@ fun SettingsHubScreen(
       item {
         NotificationsSettingsCard(
           notificationSettings = notificationSettings,
-          onToggleDailySummary = onToggleDailySummary,
-          onToggleWeeklySummary = onToggleWeeklySummary,
-          onToggleMonthlySummary = onToggleMonthlySummary,
           onSetSummaryDeliveryTime = onSetSummaryDeliveryTime,
           onToggleBudgetAlert80 = onToggleBudgetAlert80,
           onToggleBudgetAlert100 = onToggleBudgetAlert100,
@@ -252,7 +214,61 @@ fun SettingsHubScreen(
         )
       }
 
-      // 4. Money and display
+      // 4. Money plans
+      item {
+        SettingsGroupHeader(title = "Money plans", testTag = "settings_section_money_plans")
+      }
+      item {
+        BirrCard(modifier = Modifier.fillMaxWidth()) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            MoneyPlanRow(
+              icon = Icons.Filled.Groups,
+              title = "Equb",
+              count = equbCount,
+              countLabel = "$equbCount active group(s)",
+              emptyLabel = "No Equb groups yet",
+              testTag = "settings_plan_equb",
+              buttonTestTag = "settings_plan_equb_btn",
+              onClick = { onNavigateDestination("equb") },
+            )
+            HorizontalDivider()
+            MoneyPlanRow(
+              icon = Icons.Filled.Savings,
+              title = "Savings goals",
+              count = savingsGoalsCount,
+              countLabel = "$savingsGoalsCount goal(s) tracked",
+              emptyLabel = "No savings goals yet",
+              testTag = "settings_plan_savings",
+              buttonTestTag = "settings_plan_savings_btn",
+              onClick = { onNavigateDestination("savings") },
+            )
+            HorizontalDivider()
+            MoneyPlanRow(
+              icon = Icons.Filled.ReceiptLong,
+              title = "Bills",
+              count = recurringBillsCount,
+              countLabel = "$recurringBillsCount recurring bill(s)",
+              emptyLabel = "No recurring bills yet",
+              testTag = "settings_plan_bills",
+              buttonTestTag = "settings_plan_bills_btn",
+              onClick = { onNavigateDestination("recurring") },
+            )
+            HorizontalDivider()
+            MoneyPlanRow(
+              icon = Icons.Filled.Repeat,
+              title = "Subscriptions",
+              count = recurringSubscriptionsCount,
+              countLabel = "$recurringSubscriptionsCount subscription(s)",
+              emptyLabel = "No subscriptions yet",
+              testTag = "settings_plan_subscriptions",
+              buttonTestTag = "settings_plan_subscriptions_btn",
+              onClick = { onNavigateDestination("recurring") },
+            )
+          }
+        }
+      }
+
+      // 5. Money and display
       item {
         SettingsGroupHeader(title = "Money and display", testTag = "settings_section_money_display")
       }
@@ -434,6 +450,44 @@ private fun SettingsLinkRow(
       contentDescription = null,
       tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+  }
+}
+
+@Composable
+private fun MoneyPlanRow(
+  icon: ImageVector,
+  title: String,
+  count: Int,
+  countLabel: String,
+  emptyLabel: String,
+  testTag: String,
+  buttonTestTag: String,
+  onClick: () -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag(testTag),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = MaterialTheme.colorScheme.primary,
+    )
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Text(text = title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+      Text(
+        text = if (count > 0) countLabel else emptyLabel,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    OutlinedButton(
+      onClick = onClick,
+      modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag(buttonTestTag),
+    ) {
+      Text(if (count > 0) "Manage" else "Add")
+    }
   }
 }
 

@@ -149,6 +149,66 @@ object LedgerCalculator {
     )
   }
 
+  fun matchesSearchQuery(
+    tx: Transaction,
+    rawQuery: String,
+    categoryName: String? = null,
+    accountName: String? = null,
+  ): Boolean {
+    val query = rawQuery.trim()
+    if (query.isEmpty()) return true
+    val strippedQuery = query.replace(",", "")
+    val amountPlain = tx.amount.toPlainString()
+    val totalPlain = tx.totalDebited.toPlainString()
+    val formattedAmount = Money.formatDisplayEtb(tx.amount, masked = false)
+    val formattedTotal = Money.formatDisplayEtb(tx.totalDebited, masked = false)
+
+    val textMatches =
+      listOfNotNull(
+          tx.counterpartyName,
+          tx.counterpartyAccount,
+          tx.billerName,
+          tx.packageName,
+          tx.referenceId,
+          tx.notes,
+          tx.rawSender,
+          categoryName,
+          accountName,
+          amountPlain,
+          totalPlain,
+          formattedAmount,
+          formattedTotal,
+        )
+        .any { it.contains(query, ignoreCase = true) }
+
+    if (textMatches) return true
+    if (tx.tags.any { it.contains(query, ignoreCase = true) }) return true
+    if (strippedQuery.isNotEmpty() &&
+        (amountPlain.contains(strippedQuery, ignoreCase = true) ||
+          totalPlain.contains(strippedQuery, ignoreCase = true))
+    ) {
+      return true
+    }
+    return false
+  }
+
+  fun filterTransactions(
+    transactions: List<Transaction>,
+    searchQuery: String,
+    categoriesById: Map<Long, String> = emptyMap(),
+    accountsById: Map<Long, String> = emptyMap(),
+  ): List<Transaction> {
+    if (searchQuery.isBlank()) return transactions
+    return transactions.filter { tx ->
+      matchesSearchQuery(
+        tx = tx,
+        rawQuery = searchQuery,
+        categoryName = tx.categoryId?.let { categoriesById[it] },
+        accountName = accountsById[tx.accountId],
+      )
+    }
+  }
+
   private fun Transaction.senderTypeIsIncomingBoa(
     senderType: SenderType,
     currentBalance: BigDecimal,

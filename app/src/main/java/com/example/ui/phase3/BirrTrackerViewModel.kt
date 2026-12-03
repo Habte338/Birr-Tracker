@@ -498,11 +498,10 @@ class BirrTrackerViewModel @Inject constructor(
       Phase4To6UiBundle(extras, voice, insightsMonth, monthBudgets, alerts, reportUi, aiUi)
     }
 
-  val uiState: StateFlow<BirrTrackerUiState> =
-    combine(coreDataFlow, configAndCloudFlow, filterState, actionState, phase4To6Flow) {
+  private val baseUiStateFlow =
+    combine(coreDataFlow, configAndCloudFlow, actionState, phase4To6Flow) {
         core,
         configBundle,
-        filter,
         actions,
         bundle ->
         val senderConfig = configBundle.senderConfig
@@ -513,62 +512,6 @@ class BirrTrackerViewModel @Inject constructor(
         val extras = bundle.extras
         val voice = bundle.voice
         val months = LedgerCalculator.availableMonths(core.transactions)
-        val effectiveMonth = filter.selectedMonth?.takeIf { months.contains(it) }
-        val accountScoped =
-          if (filter.selectedAccountId != null) {
-            core.transactions.filter { it.accountId == filter.selectedAccountId }
-          } else {
-            core.transactions
-          }
-        val periodSummary = LedgerCalculator.computePeriodSummary(accountScoped, effectiveMonth)
-
-        val query = filter.searchQuery.trim()
-        val addisZone = ZoneId.of("Africa/Addis_Ababa")
-        val todayAddis = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(addisZone).toLocalDate()
-        val activePeriod = filter.periodFilter ?: configBundle.ledgerDefaultPeriod
-        val filtered =
-          accountScoped.filter { tx ->
-            val monthMatch =
-              effectiveMonth == null || LedgerCalculator.yearMonthOf(tx.timestamp) == effectiveMonth
-            val periodMatch =
-              if (effectiveMonth != null) {
-                true
-              } else {
-                val txDate = Instant.ofEpochMilli(tx.timestamp).atZone(addisZone).toLocalDate()
-                when (activePeriod) {
-                  LedgerDefaultPeriod.DAILY -> txDate == todayAddis
-                  LedgerDefaultPeriod.WEEKLY -> !txDate.isBefore(todayAddis.minusDays(6))
-                  LedgerDefaultPeriod.YEARLY -> txDate.year == todayAddis.year
-                  LedgerDefaultPeriod.MONTHLY -> true
-                }
-              }
-            val typeMatch =
-              when (filter.typeFilter) {
-                LedgerTypeFilter.ALL -> true
-                LedgerTypeFilter.INCOME ->
-                  !tx.isExcludedFromTotals &&
-                    (tx.type == TransactionType.INCOME || tx.type == TransactionType.TRANSFER_IN)
-                LedgerTypeFilter.EXPENSE ->
-                  !tx.isExcludedFromTotals &&
-                    (tx.type == TransactionType.EXPENSE || tx.type == TransactionType.TRANSFER_OUT)
-                LedgerTypeFilter.TRANSFERS ->
-                  tx.type == TransactionType.OWN_ACCOUNT_TRANSFER || tx.isExcludedFromTotals
-                LedgerTypeFilter.NEEDS_REVIEW -> tx.needsReview
-              }
-            val queryMatch =
-              query.isEmpty() ||
-                listOfNotNull(
-                    tx.counterpartyName,
-                    tx.billerName,
-                    tx.packageName,
-                    tx.referenceId,
-                    tx.notes,
-                    tx.rawSender,
-                    tx.amount.toPlainString(),
-                  )
-                  .any { it.contains(query, ignoreCase = true) }
-            monthMatch && periodMatch && typeMatch && queryMatch
-          }
 
         val totalBalance =
           core.accounts
@@ -623,14 +566,12 @@ class BirrTrackerViewModel @Inject constructor(
           categories = core.categories,
           rules = core.rules,
           allTransactions = core.transactions,
-          filteredTransactions = filtered,
+          filteredTransactions = core.transactions,
           availableMonths = months,
-          periodSummary = periodSummary,
           totalNetAccountsBalance = Money.normalizeScale(totalBalance),
           unparsedSms = core.unparsedSms,
           senderConfiguration = senderConfig,
           userIdentityConfig = identity,
-          filter = filter.copy(selectedMonth = effectiveMonth),
           cloudSyncEnabled = configBundle.cloudSyncEnabled,
           cloudAccountsCount = cloud.accounts.size,
           cloudTransactionsCount = cloud.transactions.size,
@@ -670,6 +611,72 @@ class BirrTrackerViewModel @Inject constructor(
           ledgerDefaultPeriod = configBundle.ledgerDefaultPeriod,
           widgetEnabled = configBundle.widgetEnabled,
           widgetAccountIds = configBundle.widgetAccountIds,
+        )
+      }
+      .flowOn(Dispatchers.Default)
+
+  val uiState: StateFlow<BirrTrackerUiState> =
+    combine(baseUiStateFlow, filterState) { baseState, filter ->
+        val months = baseState.availableMonths
+        val effectiveMonth = filter.selectedMonth?.takeIf { months.contains(it) }
+        val accountScoped =
+          if (filter.selectedAccountId != null) {
+            baseState.allTransactions.filter { it.accountId == filter.selectedAccountId }
+          } else {
+            baseState.allTransactions
+          }
+        val periodSummary = LedgerCalculator.computePeriodSummary(accountScoped, effectiveMonth)
+
+        val query = filter.searchQuery.trim()
+        val addisZone = ZoneId.of("Africa/Addis_Ababa")
+        val todayAddis = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(addisZone).toLocalDate()
+        val activePeriod = filter.periodFilter ?: baseState.ledgerDefaultPeriod
+        val categoryNamesById = baseState.categories.associate { it.id to it.name }
+        val accountNamesById = baseState.accounts.associate { it.id to it.displayName }
+
+        val filtered =
+          accountScoped.filter { tx ->
+            val monthMatch =
+              effectiveMonth == null || LedgerCalculator.yearMonthOf(tx.timestamp) == effectiveMonth
+            val periodMatch =
+              if (effectiveMonth != null) {
+                true
+              } else {
+                val txDate = Instant.ofEpochMilli(tx.timestamp).atZone(addisZone).toLocalDate()
+                when (activePeriod) {
+                  LedgerDefaultPeriod.DAILY -> txDate == todayAddis
+                  LedgerDefaultPeriod.WEEKLY -> !txDate.isBefore(todayAddis.minusDays(6))
+                  LedgerDefaultPeriod.YEARLY -> txDate.year == todayAddis.year
+                  LedgerDefaultPeriod.MONTHLY -> true
+                }
+              }
+            val typeMatch =
+              when (filter.typeFilter) {
+                LedgerTypeFilter.ALL -> true
+                LedgerTypeFilter.INCOME ->
+                  !tx.isExcludedFromTotals &&
+                    (tx.type == TransactionType.INCOME || tx.type == TransactionType.TRANSFER_IN)
+                LedgerTypeFilter.EXPENSE ->
+                  !tx.isExcludedFromTotals &&
+                    (tx.type == TransactionType.EXPENSE || tx.type == TransactionType.TRANSFER_OUT)
+                LedgerTypeFilter.TRANSFERS ->
+                  tx.type == TransactionType.OWN_ACCOUNT_TRANSFER || tx.isExcludedFromTotals
+                LedgerTypeFilter.NEEDS_REVIEW -> tx.needsReview
+              }
+            val queryMatch =
+              LedgerCalculator.matchesSearchQuery(
+                tx = tx,
+                rawQuery = query,
+                categoryName = tx.categoryId?.let { categoryNamesById[it] },
+                accountName = accountNamesById[tx.accountId],
+              )
+            monthMatch && periodMatch && typeMatch && queryMatch
+          }
+
+        baseState.copy(
+          filteredTransactions = filtered,
+          periodSummary = periodSummary,
+          filter = filter.copy(selectedMonth = effectiveMonth),
         )
       }
       .flowOn(Dispatchers.Default)
