@@ -229,7 +229,7 @@ fun SettingsHubScreen(
               emptyLabel = "No Equb groups yet",
               testTag = "settings_plan_equb",
               buttonTestTag = "settings_plan_equb_btn",
-              onClick = { onNavigateDestination("equb") },
+              onClick = { onNavigateDestination(if (equbCount == 0) "equb_add" else "equb") },
             )
             HorizontalDivider()
             MoneyPlanRow(
@@ -240,7 +240,7 @@ fun SettingsHubScreen(
               emptyLabel = "No savings goals yet",
               testTag = "settings_plan_savings",
               buttonTestTag = "settings_plan_savings_btn",
-              onClick = { onNavigateDestination("savings") },
+              onClick = { onNavigateDestination(if (savingsGoalsCount == 0) "savings_add" else "savings") },
             )
             HorizontalDivider()
             MoneyPlanRow(
@@ -251,7 +251,7 @@ fun SettingsHubScreen(
               emptyLabel = "No recurring bills yet",
               testTag = "settings_plan_bills",
               buttonTestTag = "settings_plan_bills_btn",
-              onClick = { onNavigateDestination("recurring") },
+              onClick = { onNavigateDestination(if (recurringBillsCount == 0) "recurring_add" else "recurring") },
             )
             HorizontalDivider()
             MoneyPlanRow(
@@ -262,7 +262,7 @@ fun SettingsHubScreen(
               emptyLabel = "No subscriptions yet",
               testTag = "settings_plan_subscriptions",
               buttonTestTag = "settings_plan_subscriptions_btn",
-              onClick = { onNavigateDestination("recurring") },
+              onClick = { onNavigateDestination(if (recurringSubscriptionsCount == 0) "recurring_subscription_add" else "recurring") },
             )
           }
         }

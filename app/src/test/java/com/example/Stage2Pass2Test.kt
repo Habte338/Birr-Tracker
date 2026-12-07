@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -33,9 +35,11 @@ import com.example.domain.model.TransactionSubtype
 import com.example.domain.model.TransactionType
 import com.example.ui.features.SettingsHubScreen
 import com.example.ui.phase3.BirrTrackerUiState
+import com.example.ui.phase3.ExtendedFeaturesUiState
 import com.example.ui.phase3.LedgerFilterState
 import com.example.ui.phase3.LedgerTab
 import com.example.ui.phase3.ManualTransactionDialog
+import com.example.ui.phase3.MoneyPlanDestination
 import com.example.ui.theme.BirrTrackerTheme
 import java.math.BigDecimal
 import org.junit.Assert.assertEquals
@@ -311,6 +315,94 @@ class Stage2Pass2Test {
     composeTestRule.onNodeWithTag("settings_plan_subscriptions_btn").performClick()
     composeTestRule.waitForIdle()
 
-    assertEquals(listOf("equb", "savings", "recurring", "recurring"), navigated)
+    assertEquals(listOf("equb", "savings", "recurring", "recurring_subscription_add"), navigated)
+  }
+
+  private fun setMoneyPlansHostContent() {
+    composeTestRule.setContent {
+      BirrTrackerTheme(reduceMotionOverride = true) {
+        var destination by remember { mutableStateOf<String?>(null) }
+        if (destination == null) {
+          SettingsHubScreen(
+            securitySettings = SecuritySettingsConfig(),
+            cloudSyncEnabled = true,
+            equbCount = 0,
+            savingsGoalsCount = 0,
+            recurringBillsCount = 0,
+            recurringSubscriptionsCount = 0,
+            onSelectAnimationMode = {},
+            onToggleCloudSync = {},
+            onNavigateDestination = { destination = it },
+            onBack = {},
+          )
+        } else {
+          MoneyPlanDestination(
+            destination = destination.orEmpty(),
+            extState = ExtendedFeaturesUiState(),
+            onCreateEqubGroup = { _, _, _, _, _, _, _, _ -> },
+            onLogEqubContribution = { _, _, _, _ -> },
+            onMarkEqubPayout = { _, _, _ -> },
+            onArchiveEqubGroup = { _, _ -> },
+            onDeleteEqubGroup = {},
+            onCreateRecurringRule = { _, _, _, _, _, _, _, _, _, _, _ -> },
+            onToggleRecurringEnabled = { _, _ -> },
+            onLogRecurringNow = {},
+            onDeleteRecurringRule = {},
+            onCreateSavingsGoal = { _, _, _, _ -> },
+            onContributeSavingsGoal = { _, _ -> },
+            onDeleteSavingsGoal = {},
+            onBack = { destination = null },
+          )
+        }
+      }
+    }
+  }
+
+  @Test
+  fun settingsHub_moneyPlanEqubAdd_opensEqubAddForm() {
+    setMoneyPlansHostContent()
+    composeTestRule.onNodeWithTag("settings_hub_list").performScrollToNode(hasTestTag("settings_plan_equb_btn"))
+    composeTestRule.onNodeWithTag("settings_plan_equb_btn").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("equb_add_form").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Create New Equb Group").assertIsDisplayed()
+  }
+
+  @Test
+  fun settingsHub_moneyPlanSavingsAdd_opensSavingsAddForm() {
+    setMoneyPlansHostContent()
+    composeTestRule.onNodeWithTag("settings_hub_list").performScrollToNode(hasTestTag("settings_plan_savings_btn"))
+    composeTestRule.onNodeWithTag("settings_plan_savings_btn").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("savings_add_form").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Create Savings Goal").assertIsDisplayed()
+  }
+
+  @Test
+  fun settingsHub_moneyPlanBillsAdd_opensRecurringBillAddForm() {
+    setMoneyPlansHostContent()
+    composeTestRule.onNodeWithTag("settings_hub_list").performScrollToNode(hasTestTag("settings_plan_bills_btn"))
+    composeTestRule.onNodeWithTag("settings_plan_bills_btn").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("recurring_add_form").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("recurring_add_form_title").assertTextContains("Add Recurring Bill")
+    composeTestRule.onNodeWithTag("recurring_type_bill_chip").assertIsSelected()
+    composeTestRule.onNodeWithTag("recurring_type_subscription_chip").assertIsNotSelected()
+  }
+
+  @Test
+  fun settingsHub_moneyPlanSubscriptionsAdd_opensSubscriptionAddForm() {
+    setMoneyPlansHostContent()
+    composeTestRule.onNodeWithTag("settings_hub_list").performScrollToNode(hasTestTag("settings_plan_subscriptions_btn"))
+    composeTestRule.onNodeWithTag("settings_plan_subscriptions_btn").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("recurring_add_form").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("recurring_add_form_title").assertTextContains("Add Subscription")
+    composeTestRule.onNodeWithTag("recurring_type_subscription_chip").assertIsSelected()
+    composeTestRule.onNodeWithTag("recurring_type_bill_chip").assertIsNotSelected()
   }
 }

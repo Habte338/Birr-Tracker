@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -58,11 +59,14 @@ fun RecurringBillsScreen(
   onDeleteRule: (Long) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
+  openAddOnStart: Boolean = false,
+  initialIsSubscription: Boolean = false,
 ) {
   BackHandler { onBack() }
   val haptics = LocalHapticFeedback.current
 
-  var showCreateDialog by remember { mutableStateOf(false) }
+  var showCreateDialog by remember(openAddOnStart) { mutableStateOf(openAddOnStart) }
+  var isSubscription by remember(initialIsSubscription) { mutableStateOf(initialIsSubscription) }
   var titleInput by remember { mutableStateOf("") }
   var amountInput by remember { mutableStateOf("") }
 
@@ -79,7 +83,10 @@ fun RecurringBillsScreen(
       ) {
         BirrSectionHeader(title = "Recurring Bills & Subscriptions")
         Button(
-          onClick = { showCreateDialog = true },
+          onClick = {
+            isSubscription = false
+            showCreateDialog = true
+          },
           colors = ButtonDefaults.buttonColors(containerColor = HeroAccentGold, contentColor = HeroOnGold),
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier.testTag("create_recurring_btn"),
@@ -92,13 +99,37 @@ fun RecurringBillsScreen(
 
     if (showCreateDialog) {
       item {
-        BirrCard(modifier = Modifier.fillMaxWidth()) {
+        BirrCard(modifier = Modifier.fillMaxWidth().testTag("recurring_add_form")) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Add Recurring Bill", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+              text = if (isSubscription) "Add Subscription" else "Add Recurring Bill",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.testTag("recurring_add_form_title"),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              FilterChip(
+                selected = !isSubscription,
+                onClick = { isSubscription = false },
+                label = { Text("Bill") },
+                modifier = Modifier.testTag("recurring_type_bill_chip"),
+              )
+              FilterChip(
+                selected = isSubscription,
+                onClick = { isSubscription = true },
+                label = { Text("Subscription") },
+                modifier = Modifier.testTag("recurring_type_subscription_chip"),
+              )
+            }
             OutlinedTextField(
               value = titleInput,
               onValueChange = { titleInput = it },
-              label = { Text("Bill Title (e.g. House Rent, Fiber Wi-Fi)") },
+              label = {
+                Text(
+                  if (isSubscription) "Subscription Title (e.g. Netflix, Fiber Wi-Fi)"
+                  else "Bill Title (e.g. House Rent, Fiber Wi-Fi)"
+                )
+              },
               singleLine = true,
               modifier = Modifier.fillMaxWidth(),
             )
@@ -121,7 +152,8 @@ fun RecurringBillsScreen(
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onCreateRule(
                       titleInput, amt, "ETB", TransactionType.EXPENSE, null, null,
-                      RecurringFrequency.MONTHLY, 30, System.currentTimeMillis() + 15L*24*3600*1000L, 2, null
+                      RecurringFrequency.MONTHLY, 30, System.currentTimeMillis() + 15L*24*3600*1000L, 2,
+                      if (isSubscription) "Subscription" else null,
                     )
                     titleInput = ""
                     amountInput = ""

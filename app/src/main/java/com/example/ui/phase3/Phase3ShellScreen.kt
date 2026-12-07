@@ -113,6 +113,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.security.AppLanguage
 import com.example.domain.categorization.NameSuggestionHelper
+import com.example.domain.model.EqubFrequency
+import com.example.domain.model.EqubGroup
+import com.example.domain.model.RecurringFrequency
+import com.example.domain.model.RecurringRule
+import com.example.domain.model.SavingsGoal
+import com.example.domain.model.TransactionType
 import com.example.ui.features.AiPrivacyScreen
 import com.example.ui.features.EncryptedBackupScreen
 import com.example.ui.features.EqubTrackerScreen
@@ -139,6 +145,7 @@ import com.example.ui.theme.HeroAccentGold
 import com.example.ui.theme.HeroOnGold
 import com.example.widget.BirrSummaryWidgetProvider
 import com.google.firebase.auth.FirebaseAuth
+import java.math.BigDecimal
 import kotlin.math.roundToInt
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -987,42 +994,31 @@ fun Phase3ShellScreen(
                       onBack = closeSubScreen,
                       modifier = tabFillModifier,
                     )
-                    "equb" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("Equb / Iqub Tracker", onBack = closeSubScreen)
-                      EqubTrackerScreen(
-                        state = extState,
-                        onCreateGroup = extViewModel::createEqubGroup,
-                        onLogContribution = extViewModel::logEqubContribution,
-                        onMarkPayout = extViewModel::markEqubPayoutReceived,
-                        onArchiveGroup = extViewModel::archiveEqubGroup,
-                        onDeleteGroup = extViewModel::deleteEqubGroup,
+                    "equb",
+                    "equb_add",
+                    "recurring",
+                    "recurring_add",
+                    "recurring_subscription_add",
+                    "savings",
+                    "savings_add" ->
+                      MoneyPlanDestination(
+                        destination = moreSubScreen.orEmpty(),
+                        extState = extState,
+                        onCreateEqubGroup = extViewModel::createEqubGroup,
+                        onLogEqubContribution = extViewModel::logEqubContribution,
+                        onMarkEqubPayout = extViewModel::markEqubPayoutReceived,
+                        onArchiveEqubGroup = extViewModel::archiveEqubGroup,
+                        onDeleteEqubGroup = extViewModel::deleteEqubGroup,
+                        onCreateRecurringRule = extViewModel::createRecurringRule,
+                        onToggleRecurringEnabled = extViewModel::toggleRecurringEnabled,
+                        onLogRecurringNow = extViewModel::logRecurringNow,
+                        onDeleteRecurringRule = extViewModel::deleteRecurringRule,
+                        onCreateSavingsGoal = extViewModel::createSavingsGoal,
+                        onContributeSavingsGoal = extViewModel::contributeToSavingsGoal,
+                        onDeleteSavingsGoal = extViewModel::deleteSavingsGoal,
                         onBack = closeSubScreen,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = tabFillModifier,
                       )
-                    }
-                    "recurring" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("Recurring Bills & Subscriptions", onBack = closeSubScreen)
-                      RecurringBillsScreen(
-                        state = extState,
-                        onCreateRule = extViewModel::createRecurringRule,
-                        onToggleEnabled = extViewModel::toggleRecurringEnabled,
-                        onLogNow = extViewModel::logRecurringNow,
-                        onDeleteRule = extViewModel::deleteRecurringRule,
-                        onBack = closeSubScreen,
-                        modifier = Modifier.fillMaxSize(),
-                      )
-                    }
-                    "savings" -> Column(modifier = tabFillModifier) {
-                      SubScreenBackHeader("Savings Goals", onBack = closeSubScreen)
-                      SavingsGoalsScreen(
-                        state = extState,
-                        onCreateGoal = extViewModel::createSavingsGoal,
-                        onContribute = extViewModel::contributeToSavingsGoal,
-                        onDeleteGoal = extViewModel::deleteSavingsGoal,
-                        onBack = closeSubScreen,
-                        modifier = Modifier.fillMaxSize(),
-                      )
-                    }
                     "review" -> Column(modifier = tabFillModifier) {
                       SubScreenBackHeader("Review Queue", onBack = closeSubScreen)
                       ReviewQueueScreen(
@@ -1460,3 +1456,67 @@ private fun SubTabSwitcher(
     }
   }
 }
+
+@Composable
+internal fun MoneyPlanDestination(
+  destination: String,
+  extState: ExtendedFeaturesUiState,
+  onCreateEqubGroup: (String, BigDecimal, String, Int, Int, EqubFrequency, Long, String?) -> Unit,
+  onLogEqubContribution: (EqubGroup, Boolean, Long?, Long?) -> Unit,
+  onMarkEqubPayout: (EqubGroup, Boolean, Long?) -> Unit,
+  onArchiveEqubGroup: (EqubGroup, Boolean) -> Unit,
+  onDeleteEqubGroup: (Long) -> Unit,
+  onCreateRecurringRule: (String, BigDecimal, String, TransactionType, Long?, Long?, RecurringFrequency, Int, Long, Int, String?) -> Unit,
+  onToggleRecurringEnabled: (RecurringRule, Boolean) -> Unit,
+  onLogRecurringNow: (RecurringRule) -> Unit,
+  onDeleteRecurringRule: (Long) -> Unit,
+  onCreateSavingsGoal: (String, BigDecimal, Long?, String?) -> Unit,
+  onContributeSavingsGoal: (SavingsGoal, BigDecimal) -> Unit,
+  onDeleteSavingsGoal: (Long) -> Unit,
+  onBack: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  when (destination) {
+    "equb", "equb_add" -> Column(modifier = modifier) {
+      SubScreenBackHeader("Equb / Iqub Tracker", onBack = onBack)
+      EqubTrackerScreen(
+        state = extState,
+        onCreateGroup = onCreateEqubGroup,
+        onLogContribution = onLogEqubContribution,
+        onMarkPayout = onMarkEqubPayout,
+        onArchiveGroup = onArchiveEqubGroup,
+        onDeleteGroup = onDeleteEqubGroup,
+        onBack = onBack,
+        modifier = Modifier.fillMaxSize(),
+        openAddOnStart = destination == "equb_add",
+      )
+    }
+    "recurring", "recurring_add", "recurring_subscription_add" -> Column(modifier = modifier) {
+      SubScreenBackHeader("Recurring Bills & Subscriptions", onBack = onBack)
+      RecurringBillsScreen(
+        state = extState,
+        onCreateRule = onCreateRecurringRule,
+        onToggleEnabled = onToggleRecurringEnabled,
+        onLogNow = onLogRecurringNow,
+        onDeleteRule = onDeleteRecurringRule,
+        onBack = onBack,
+        modifier = Modifier.fillMaxSize(),
+        openAddOnStart = destination == "recurring_add" || destination == "recurring_subscription_add",
+        initialIsSubscription = destination == "recurring_subscription_add",
+      )
+    }
+    "savings", "savings_add" -> Column(modifier = modifier) {
+      SubScreenBackHeader("Savings Goals", onBack = onBack)
+      SavingsGoalsScreen(
+        state = extState,
+        onCreateGoal = onCreateSavingsGoal,
+        onContribute = onContributeSavingsGoal,
+        onDeleteGoal = onDeleteSavingsGoal,
+        onBack = onBack,
+        modifier = Modifier.fillMaxSize(),
+        openAddOnStart = destination == "savings_add",
+      )
+    }
+  }
+}
+

@@ -58,11 +58,12 @@ fun EqubTrackerScreen(
   onDeleteGroup: (Long) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
+  openAddOnStart: Boolean = false,
 ) {
   BackHandler { onBack() }
   val haptics = LocalHapticFeedback.current
 
-  var showCreateDialog by remember { mutableStateOf(false) }
+  var showCreateDialog by remember(openAddOnStart) { mutableStateOf(openAddOnStart) }
   var nameInput by remember { mutableStateOf("") }
   var amountInput by remember { mutableStateOf("") }
   var membersInput by remember { mutableStateOf("10") }
@@ -94,7 +95,7 @@ fun EqubTrackerScreen(
 
     if (showCreateDialog) {
       item {
-        BirrCard(modifier = Modifier.fillMaxWidth()) {
+        BirrCard(modifier = Modifier.fillMaxWidth().testTag("equb_add_form")) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Create New Equb Group", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             OutlinedTextField(

@@ -57,11 +57,12 @@ fun SavingsGoalsScreen(
   onDeleteGoal: (Long) -> Unit,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
+  openAddOnStart: Boolean = false,
 ) {
   BackHandler { onBack() }
   val haptics = LocalHapticFeedback.current
 
-  var showCreateDialog by remember { mutableStateOf(false) }
+  var showCreateDialog by remember(openAddOnStart) { mutableStateOf(openAddOnStart) }
   var nameInput by remember { mutableStateOf("") }
   var targetInput by remember { mutableStateOf("") }
 
@@ -91,7 +92,7 @@ fun SavingsGoalsScreen(
 
     if (showCreateDialog) {
       item {
-        BirrCard(modifier = Modifier.fillMaxWidth()) {
+        BirrCard(modifier = Modifier.fillMaxWidth().testTag("savings_add_form")) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Create Savings Goal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             OutlinedTextField(
